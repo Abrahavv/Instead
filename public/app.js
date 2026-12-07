@@ -61,7 +61,9 @@ const state = {
   horizon: '1y',
   buyScope: 'single', // 'single' | 'total'
   data: null,
-  wallet: null
+  wallet: null,
+  walletBalances: null, // { solBalance, usdcBalance, balances: { [mint]: number } }
+  lastCheckedReport: null
 };
 
 // Strictly validated hydration from shareable URL query params
@@ -330,6 +332,11 @@ function renderAssetPills(assetsOverview) {
       const chgTxt = `${chg >= 0 ? '+' : ''}${chg.toFixed(1)}%`;
       const active = a.id.toLowerCase() === state.asset.toLowerCase();
       const activeStyle = active && a.color ? `style="border-color:${escHtml(a.color)}"` : '';
+      const owned = state.walletBalances?.balances?.[a.mint];
+      const ownedTag =
+        owned != null && owned > 0
+          ? `<span class="accent-mint mono tiny">· Own ${owned < 1 ? owned.toFixed(4) : owned.toFixed(2)}</span>`
+          : '';
       return `
       <button class="asset-pill ${active ? 'active' : ''}" data-asset="${escHtml(a.id)}" ${activeStyle} type="button">
         <img class="asset-icon" src="${escHtml(a.imageUrl)}" alt="${escHtml(a.symbol)}" style="border-color:${escHtml(a.color || '#2c323e')}" loading="lazy" />
@@ -338,7 +345,7 @@ function renderAssetPills(assetsOverview) {
             <span>${escHtml(a.symbol)}</span>
             <span class="${chgCls} tiny">${chgTxt}</span>
           </div>
-          <span class="asset-pill-sub">${escHtml(a.category)}</span>
+          <span class="asset-pill-sub">${escHtml(a.category)} ${ownedTag}</span>
         </div>
       </button>`;
     })
@@ -565,6 +572,47 @@ async function runComparison() {
   }
 }
 
+function updateDisplayedUserBalance() {
+  const el = document.getElementById('psUserBalance');
+  if (!el) return;
+  if (!state.wallet) {
+    el.textContent = 'Connect wallet';
+    el.className = 'mono muted tiny';
+    return;
+  }
+  const rep = state.lastCheckedReport;
+  if (!state.walletBalances || !rep) {
+    el.textContent = 'Loading...';
+    el.className = 'mono muted tiny';
+    return;
+  }
+  const qty = Number(state.walletBalances.balances?.[rep.mint] || 0);
+  const usdVal = rep.priceUsd ? qty * rep.priceUsd : 0;
+  el.textContent = qty > 0
+    ? `${qty < 1 ? qty.toFixed(5) : qty.toFixed(3)} ${rep.symbol} (${fmtUsd(usdVal)})`
+    : `0 ${rep.symbol}`;
+  el.className = `mono ${qty > 0 ? 'accent-mint' : 'muted'}`;
+}
+
+async function fetchConnectedWalletBalances(extraMint = '') {
+  if (!state.wallet?.pubkey) {
+    state.walletBalances = null;
+    updateDisplayedUserBalance();
+    if (state.data?.assetsOverview) renderAssetPills(state.data.assetsOverview);
+    return;
+  }
+  try {
+    const qs = new URLSearchParams({ wallet: state.wallet.pubkey });
+    if (extraMint) qs.set('mint', extraMint);
+    const res = await fetch(`/api/wallet-balances?${qs.toString()}`);
+    if (!res.ok) return;
+    const json = await res.json();
+    state.walletBalances = json;
+    updateDisplayedUserBalance();
+    if (state.data?.assetsOverview) renderAssetPills(state.data.assetsOverview);
+  } catch {}
+}
+
 // Wallet UI & Connection
 function updateWalletUi() {
   const btn = document.getElementById('connectWalletBtn');
@@ -589,14 +637,18 @@ function updateWalletUi() {
       stepper1.querySelector('.stepper-dot').textContent = '✓';
     }
     if (freeBtn) freeBtn.textContent = 'Save Free Test Receipt ($0)';
+    fetchConnectedWalletBalances(state.lastCheckedReport?.mint || '');
   } else {
     btn.hidden = false;
     box.hidden = true;
+    state.walletBalances = null;
     if (stepper1) {
       stepper1.classList.remove('done');
       stepper1.querySelector('.stepper-dot').textContent = '1';
     }
     if (freeBtn) freeBtn.textContent = 'Connect Free Wallet to Try ($0)';
+    updateDisplayedUserBalance();
+    if (state.data?.assetsOverview) renderAssetPills(state.data.assetsOverview);
   }
   updateBuyScopeUi();
 }
@@ -1424,8 +1476,13 @@ async function runPreSwapCheck(mint, isCurrentAsset = false) {
     document.getElementById('psSellBar').style.width = `${r.sellPressure.sellPct}%`;
 
     // Card 4: MARKET & LINKS
+    state.lastCheckedReport = r;
     document.getElementById('psLiquidityVal').textContent = fmtCompactUsd(r.liquidity.totalTopPoolsUsd);
     document.getElementById('psVol24h').textContent = fmtCompactUsd(r.liquidity.volume24hUsd);
+    updateDisplayedUserBalance();
+    if (state.wallet && state.walletBalances?.balances?.[r.mint] === undefined) {
+      fetchConnectedWalletBalances(r.mint);
+    }
     document.getElementById('psIssuerNote').textContent = r.issuerNote;
     document.getElementById('psShortMint').textContent = `${r.mint.slice(0, 4)}...${r.mint.slice(-4)}`;
     document.getElementById('psGeckoLink').href = r.geckoTerminalUrl;
