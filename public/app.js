@@ -195,7 +195,9 @@ function buildQueryParams() {
 }
 
 function buildCardUrl() {
-  return `/api/card.svg?${buildQueryParams().toString()}`;
+  const qs = buildQueryParams();
+  qs.set('t', String(Date.now()));
+  return `/api/card.svg?${qs.toString()}`;
 }
 
 function buildBlinkDialUrl() {

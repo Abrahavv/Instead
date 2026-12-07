@@ -16,7 +16,7 @@ export default async function handler(req, res) {
     const svg = renderComparisonCardSvg(result);
     res.statusCode = 200;
     res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60');
+    res.setHeader('Cache-Control', 'no-store');
     res.end(svg);
   } catch (err) {
     res.statusCode = 500;
