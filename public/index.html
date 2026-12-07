@@ -289,84 +289,93 @@
         </div>
       </section>
 
-      <!-- Apple-Simple Progressive Consumer Action Card -->
-      <section class="panel action-studio-panel" id="solana-action-studio" aria-label="Take Action on Solana">
-        <div class="stepper-bar" aria-label="Progress">
-          <div class="stepper-item" id="stepper1">
-            <span class="stepper-dot mono">1</span>
-            <span>Connect Free Wallet</span>
-          </div>
-          <span class="stepper-line" aria-hidden="true"></span>
-          <div class="stepper-item active" id="stepper2">
-            <span class="stepper-dot mono">2</span>
-            <span>Try Free ($0) or Buy</span>
-          </div>
-          <span class="stepper-line" aria-hidden="true"></span>
-          <div class="stepper-item" id="stepper3">
-            <span class="stepper-dot mono">3</span>
-            <span>Share Your Card</span>
-          </div>
-        </div>
-
+      <!-- Pre-Swap Token Safety Check + Direct Buy on Jupiter + Viral X Card -->
+      <section class="panel action-studio-panel" id="solana-action-studio" aria-label="Pre-Swap Safety Check and Share">
         <div class="consumer-action-grid">
-          <!-- Left: Smart 1-Button Checkout / Sandbox -->
+          <!-- Left: Pre-Swap Token Check (Plain Language Before You Buy) -->
           <div class="action-box">
             <div class="action-box-head">
               <div>
-                <h2 class="panel-title">Take Action in 1 Click</h2>
-                <p class="muted tiny" style="margin:3px 0 0">No bank paperwork · 24/7 fractional from $1 · Settles in &lt;1s</p>
+                <span class="eyebrow accent-mint" style="margin-bottom:3px">PRE-SWAP SAFETY CHECK · BEFORE YOU BUY</span>
+                <h2 class="panel-title">Check Any Solana Token in Plain English</h2>
               </div>
-              <div class="mode-toggle" role="tablist">
-                <button class="mode-btn active" data-action-mode="free" type="button">Try Free ($0)</button>
-                <button class="mode-btn" data-action-mode="buy" type="button">Buy Real Asset</button>
+              <span class="tag-pill" id="preswapVerdictBadge">CHECKING...</span>
+            </div>
+
+            <div class="preswap-search-row">
+              <input id="preswapMintInput" class="preswap-input mono" type="text" placeholder="Paste any Solana token address..." aria-label="Solana token address" />
+              <button class="btn btn-primary btn-xs" id="preswapCheckBtn" type="button">Check Safety</button>
+            </div>
+
+            <div class="preswap-quick-row">
+              <span class="mono tiny muted">QUICK CHECK:</span>
+              <button class="preset-btn active" id="preswapCurrentBtn" type="button">Selected Asset</button>
+              <button class="preset-btn" data-quick-mint="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN" type="button">JUP</button>
+              <button class="preset-btn" data-quick-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" type="button">BONK</button>
+              <button class="preset-btn" data-quick-mint="So11111111111111111111111111111111111111112" type="button">WSOL</button>
+            </div>
+
+            <div class="preswap-error neg mono tiny" id="preswapErrorBox" hidden></div>
+
+            <div class="preswap-report" id="preswapReport">
+              <div class="preswap-token-head">
+                <div class="preswap-token-id">
+                  <img id="preswapIcon" class="asset-icon" alt="" hidden />
+                  <div>
+                    <strong class="mono" id="preswapTitle">--</strong>
+                    <div class="muted tiny mono" id="preswapSub">Liquidity · Pool Age · Mint/Freeze · Holders · Sell Pressure</div>
+                  </div>
+                </div>
+                <span class="mono tiny muted" id="preswapGtScore"></span>
+              </div>
+
+              <div class="preswap-grid">
+                <div class="preswap-metric">
+                  <span class="eyebrow">LIQUIDITY (CASH-OUT)</span>
+                  <strong class="mono" id="psLiquidityVal">--</strong>
+                  <span class="tiny muted" id="psLiquidityPlain">--</span>
+                </div>
+                <div class="preswap-metric">
+                  <span class="eyebrow">POOL AGE</span>
+                  <strong class="mono" id="psAgeVal">--</strong>
+                  <span class="tiny muted" id="psAgePlain">--</span>
+                </div>
+                <div class="preswap-metric">
+                  <span class="eyebrow">MINT &amp; FREEZE AUTHORITY</span>
+                  <strong class="mono" id="psAuthVal">--</strong>
+                  <span class="tiny muted" id="psAuthPlain">--</span>
+                </div>
+                <div class="preswap-metric">
+                  <span class="eyebrow">HOLDER CONCENTRATION</span>
+                  <strong class="mono" id="psHoldersVal">--</strong>
+                  <span class="tiny muted" id="psHoldersPlain">--</span>
+                </div>
+              </div>
+
+              <div class="pressure-box">
+                <div class="pressure-head">
+                  <span class="eyebrow" style="margin:0">RECENT SELL PRESSURE (LIVE DEX TRADES)</span>
+                  <span class="mono tiny" id="psPressureRatio">--</span>
+                </div>
+                <div class="pressure-bar" aria-label="Buy vs Sell ratio">
+                  <div class="pressure-buy" id="psBuyBar" style="width:50%"></div>
+                  <div class="pressure-sell" id="psSellBar" style="width:50%"></div>
+                </div>
+                <div class="tiny muted" id="psPressurePlain">--</div>
               </div>
             </div>
 
-            <!-- Mode 1: Beginner Free Sandbox ($0) -->
-            <div id="modeFreePanel" class="mode-panel">
-              <p class="panel-desc">
-                New to crypto? Practice with <strong>$0 real money</strong>. Save a free, verifiable receipt of this comparison on Solana's test network so you can see how fast it works.
-              </p>
-              <button class="btn btn-mint btn-lg btn-full" id="freePrimaryBtn" type="button">Connect Free Wallet to Try ($0)</button>
-              <div class="inline-helper-row">
-                <span class="tiny muted">Need free test gas?</span>
-                <button class="text-link mono tiny" id="airdropDevnetBtn" type="button">Get $0 Test SOL</button>
-              </div>
-              <div class="tx-result mono" id="txResultBox" hidden></div>
+            <a class="btn btn-mint btn-lg btn-full" id="directJupLink" href="https://jup.ag" target="_blank" rel="noopener noreferrer">
+              Buy on Jupiter ↗
+            </a>
+
+            <div class="inline-helper-row">
+              <span class="tiny muted">Want to test Solana with $0 real money?</span>
+              <button class="text-link mono tiny" id="freePrimaryBtn" type="button">Save Free Test Receipt (Devnet)</button>
+              <span class="muted tiny">·</span>
+              <button class="text-link mono tiny" id="airdropDevnetBtn" type="button">+ Free Test SOL</button>
             </div>
-
-            <!-- Mode 2: Cash App-Style Real Asset Checkout -->
-            <div id="modeBuyPanel" class="mode-panel" hidden>
-              <div class="buy-scope-row" id="buyScopeRow" hidden>
-                <span class="mono tiny muted">AMOUNT TO BUY NOW:</span>
-                <div class="mode-toggle" id="buyScopeToggle" role="tablist">
-                  <button class="mode-btn active" data-buy-scope="single" id="buyScopeSingleBtn" type="button">1st Installment</button>
-                  <button class="mode-btn" data-buy-scope="total" id="buyScopeTotalBtn" type="button">Full Period Total</button>
-                </div>
-              </div>
-
-              <div class="checkout-receipt">
-                <div class="receipt-row">
-                  <span class="muted">You spend</span>
-                  <strong class="mono" id="receiptPayUsd">--</strong>
-                </div>
-                <div class="receipt-row">
-                  <span class="muted">You receive (live rate)</span>
-                  <strong class="mono accent-mint" id="receiptGetTokens">Fetching live rate...</strong>
-                </div>
-                <div class="receipt-row">
-                  <span class="muted">Speed &amp; route</span>
-                  <span class="mono tiny muted" id="receiptRoute">&lt;1 second · Jupiter Best Route</span>
-                </div>
-              </div>
-
-              <button class="btn btn-mint btn-lg btn-full" id="executeSwapBtn" type="button">Buy Now in Wallet</button>
-              <div class="inline-helper-row">
-                <span class="tiny muted">Want to pay with SOL or another token?</span>
-                <a class="text-link mono tiny" id="directJupLink" href="https://jup.ag" target="_blank" rel="noopener noreferrer">Open on Jupiter ↗</a>
-              </div>
-              <div class="quote-result" id="jupiterQuoteBox" hidden></div>
-            </div>
+            <div class="tx-result mono" id="txResultBox" hidden></div>
 
             <details class="tech-details">
               <summary class="mono tiny muted">Technical Proof Details (SHA-256 &amp; Solana Memo for Judges)</summary>

@@ -6,7 +6,7 @@
   ],
   "headers": [
     {
-      "source": "/api/(compare|jupiter-quote|jupiter-swap|card.svg)",
+      "source": "/api/(compare|jupiter-quote|jupiter-swap|token-check|card.svg)",
       "headers": [
         { "key": "Cache-Control", "value": "no-store" }
       ]

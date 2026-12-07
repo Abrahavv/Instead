@@ -146,7 +146,18 @@ try {
   assert.equal(blockedSwap.status, 403, 'Non-allowlisted swap mint must return 403 Forbidden');
   console.log('✓ [7/8] /api/compare, /api/card.svg (PNG + curve + savings) & Jupiter allowlists (403) verified');
 
-  // 8. Native Solana Action / Blink (OPTIONS CORS + GET metadata + POST serialized tx)
+  // 8. Pre-Swap Token Check (/api/token-check) + Native Solana Blink (/api/actions/instead)
+  const psRes = await fetch(`http://localhost:${PORT}/api/token-check?mint=XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp`);
+  assert.equal(psRes.status, 200, 'Pre-swap check for AAPLx must return 200');
+  const psJson = await psRes.json();
+  assert.ok(psJson.liquidity.totalTopPoolsUsd > 0, 'Pre-swap check must report live pool liquidity');
+  assert.ok(psJson.poolAge.days > 0, 'Pre-swap check must report real pool age');
+  assert.ok(psJson.sellPressure.tradesAnalyzed > 0, 'Pre-swap check must analyze live DEX trades');
+  assert.ok(psJson.jupiterBuyUrl.includes('https://jup.ag/swap/USDC-'), 'Pre-swap check must include direct Jupiter buy link');
+
+  const badPs = await fetch(`http://localhost:${PORT}/api/token-check?mint=not-a-valid-mint`);
+  assert.equal(badPs.status, 400, 'Invalid Solana address must return 400');
+
   const optRes = await fetch(`http://localhost:${PORT}/api/actions/instead`, { method: 'OPTIONS' });
   assert.equal(optRes.status, 200);
   assert.equal(optRes.headers.get('access-control-allow-origin'), '*', 'Blink must expose CORS *');

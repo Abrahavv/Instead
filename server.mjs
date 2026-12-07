@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import compareHandler from './api/compare.js';
 import jupiterQuoteHandler from './api/jupiter-quote.js';
 import jupiterSwapHandler from './api/jupiter-swap.js';
+import tokenCheckHandler from './api/token-check.js';
 import cardSvgHandler from './api/card.svg.js';
 import actionInsteadHandler from './api/actions/instead.js';
 
@@ -69,6 +70,10 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/api/jupiter-swap' || p === '/api/jupiter-swap.js') {
     await jupiterSwapHandler(req, res);
+    return;
+  }
+  if (p === '/api/token-check' || p === '/api/token-check.js') {
+    await tokenCheckHandler(req, res);
     return;
   }
   if (p === '/api/card.svg' || p === '/api/card.svg.js') {

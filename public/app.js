@@ -425,7 +425,13 @@ function renderComparison(d) {
   document.getElementById('btn-open-svg').href = cardUrl;
   const thumbEl = document.getElementById('liveCardThumb');
   if (thumbEl) thumbEl.src = cardUrl;
-  document.getElementById('directJupLink').href = `https://jup.ag/swap/USDC-${encodeURIComponent(d.asset.mint)}`;
+
+  const curBtn = document.getElementById('preswapCurrentBtn');
+  if (curBtn) {
+    curBtn.textContent = `${d.asset.symbol} (Selected)`;
+    curBtn.dataset.mint = d.asset.mint;
+  }
+  runPreSwapCheck(d.asset.mint, true);
 
   renderAssetPills(d.assetsOverview);
   updateBuyScopeUi();
@@ -539,7 +545,8 @@ function renderComparison(d) {
 
   document.getElementById('memoPayloadBox').textContent = d.proof.memoPayload;
   document.getElementById('fullHashBox').textContent = d.proof.hash;
-  document.getElementById('jupiterQuoteBox').hidden = true;
+  const jq = document.getElementById('jupiterQuoteBox');
+  if (jq) jq.hidden = true;
 }
 
 let reqSeq = 0;
@@ -1263,6 +1270,121 @@ document.querySelectorAll('[data-action-mode]').forEach((btn) => {
     document.getElementById('modeBuyPanel').hidden = isFree;
     if (!isFree) autoFetchLiveCheckoutQuote();
   });
+});
+
+let preswapSeq = 0;
+function statusClass(s) {
+  return s === 'GOOD' ? 'pos' : s === 'RISK' ? 'neg' : 'warn';
+}
+
+async function runPreSwapCheck(mint, isCurrentAsset = false) {
+  const clean = String(mint || '').trim();
+  if (!clean) return;
+  const seq = ++preswapSeq;
+  const errBox = document.getElementById('preswapErrorBox');
+  const badge = document.getElementById('preswapVerdictBadge');
+  const input = document.getElementById('preswapMintInput');
+  if (input && !isCurrentAsset) input.value = clean;
+  if (input && isCurrentAsset) input.value = clean;
+  if (errBox) errBox.hidden = true;
+  if (badge) {
+    badge.textContent = 'CHECKING...';
+    badge.className = 'tag-pill muted';
+  }
+
+  document.getElementById('preswapCurrentBtn')?.classList.toggle('active', isCurrentAsset);
+  document.querySelectorAll('[data-quick-mint]').forEach((b) => {
+    b.classList.toggle('active', !isCurrentAsset && b.dataset.quickMint === clean);
+  });
+
+  try {
+    const res = await fetch(`/api/token-check?mint=${encodeURIComponent(clean)}`);
+    const r = await res.json();
+    if (seq !== preswapSeq) return;
+    if (!res.ok) throw new Error(r.error || `HTTP ${res.status}`);
+
+    if (badge) {
+      badge.textContent = r.verdictLabel;
+      badge.className = `tag-pill ${r.verdict === 'HIGH_RISK' ? 'neg' : r.verdict === 'SAFE' ? 'pos' : 'accent-mint'}`;
+    }
+
+    const icon = document.getElementById('preswapIcon');
+    if (icon) {
+      if (r.imageUrl) {
+        icon.src = r.imageUrl;
+        icon.hidden = false;
+      } else {
+        icon.hidden = true;
+      }
+    }
+    document.getElementById('preswapTitle').textContent = `${r.symbol} · ${r.name}`;
+    document.getElementById('preswapSub').textContent = `Mint: ${r.mint.slice(0, 6)}...${r.mint.slice(-6)} · Top Pool: ${r.liquidity.topPoolName}`;
+    document.getElementById('preswapGtScore').textContent = r.gtScore != null ? `CoinGecko Score: ${r.gtScore}/100` : '';
+
+    const liqVal = document.getElementById('psLiquidityVal');
+    liqVal.textContent = fmtCompactUsd(r.liquidity.totalTopPoolsUsd);
+    liqVal.className = `mono ${statusClass(r.liquidity.status)}`;
+    document.getElementById('psLiquidityPlain').textContent = r.liquidity.plain;
+
+    const ageVal = document.getElementById('psAgeVal');
+    ageVal.textContent = r.poolAge.days != null ? `${r.poolAge.days} days` : 'Unknown';
+    ageVal.className = `mono ${statusClass(r.poolAge.status)}`;
+    document.getElementById('psAgePlain').textContent = r.poolAge.plain;
+
+    const authVal = document.getElementById('psAuthVal');
+    authVal.textContent = r.authority.isHoneypot
+      ? 'HONEYPOT'
+      : r.authority.mintAuthority || r.authority.freezeAuthority
+        ? (r.isKnownRegulatedRwa ? 'Issuer-Managed' : 'Active Authority')
+        : 'Revoked (Safe)';
+    authVal.className = `mono ${statusClass(r.authority.status)}`;
+    document.getElementById('psAuthPlain').textContent = r.authority.plain;
+
+    const holdVal = document.getElementById('psHoldersVal');
+    holdVal.textContent = r.holders.top10Pct != null
+      ? `Top 10: ${r.holders.top10Pct.toFixed(1)}%${r.holders.count ? ` · ${r.holders.count.toLocaleString('en-US')} holders` : ''}`
+      : '—';
+    holdVal.className = `mono ${statusClass(r.holders.status)}`;
+    document.getElementById('psHoldersPlain').textContent = r.holders.plain;
+
+    document.getElementById('psPressureRatio').textContent = `${r.sellPressure.buyPct}% Buy · ${r.sellPressure.sellPct}% Sell`;
+    document.getElementById('psBuyBar').style.width = `${r.sellPressure.buyPct}%`;
+    document.getElementById('psSellBar').style.width = `${r.sellPressure.sellPct}%`;
+    document.getElementById('psPressurePlain').textContent = r.sellPressure.plain;
+
+    const jupLink = document.getElementById('directJupLink');
+    if (jupLink) {
+      jupLink.href = r.jupiterBuyUrl;
+      jupLink.textContent = `Buy ${r.symbol} Directly on Jupiter ↗`;
+    }
+  } catch (err) {
+    if (seq !== preswapSeq) return;
+    if (errBox) {
+      errBox.textContent = err.message;
+      errBox.hidden = false;
+    }
+    if (badge) {
+      badge.textContent = 'CHECK FAILED';
+      badge.className = 'tag-pill neg';
+    }
+  }
+}
+
+document.getElementById('preswapCheckBtn')?.addEventListener('click', () => {
+  const val = document.getElementById('preswapMintInput')?.value;
+  runPreSwapCheck(val, false);
+});
+document.getElementById('preswapMintInput')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    runPreSwapCheck(e.target.value, false);
+  }
+});
+document.getElementById('preswapCurrentBtn')?.addEventListener('click', () => {
+  if (state.data?.asset?.mint) runPreSwapCheck(state.data.asset.mint, true);
+});
+document.querySelectorAll('[data-quick-mint]').forEach((btn) => {
+  btn.addEventListener('click', () => runPreSwapCheck(btn.dataset.quickMint, false));
 });
 
 document.getElementById('btn-share-x').addEventListener('click', openShareModal);
