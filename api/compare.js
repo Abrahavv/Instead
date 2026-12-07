@@ -18,7 +18,7 @@ export default async function handler(req, res) {
       itemId: q.get('item') || '',
       amountUsd: q.get('amount') ?? 249,
       frequencyId: q.get('freq') || '',
-      assetId: q.get('asset') || 'GLDx',
+      assetId: q.get('asset') || '',
       horizonId: q.get('horizon') || '1y'
     });
     res.statusCode = 200;

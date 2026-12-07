@@ -141,7 +141,7 @@ export default async function handler(req, res) {
     itemId: q.get('item') || '',
     amountUsd: q.get('amount') ?? 249,
     frequencyId: q.get('freq') || '',
-    assetId: q.get('asset') || 'GLDx',
+    assetId: q.get('asset') || '',
     horizonId: q.get('horizon') || '1y'
   };
 
@@ -160,9 +160,9 @@ export default async function handler(req, res) {
       const payload = {
         type: 'action',
         icon: `${origin}/api/card.svg?${cardQuery}`,
-        title: `Instead: $${result.input.amountUsd.toLocaleString('en-US')} ${result.input.itemLabel} vs. ${result.asset.symbol}`,
-        description: `${result.headline} Data powered by CoinGecko API. Sign a Devnet Memo Savings Receipt to lock in this comparison on Solana.`,
-        label: `Seal $${result.input.amountUsd} Receipt`,
+        title: `Instead: $${result.input.amountUsd.toLocaleString('en-US')} ${result.input.itemLabel} vs. Owning ${result.asset.symbol}`,
+        description: `${result.headline} Save +$${Math.max(0, result.solanaColumn.solanaAdvantageUsd).toFixed(2)} in fees & wait time vs. a traditional broker. Data powered by CoinGecko API.`,
+        label: `Save Free $${result.input.amountUsd} Receipt`,
         links: {
           actions: [
             {

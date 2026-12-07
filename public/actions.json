@@ -1,11 +1,15 @@
 {
   "rules": [
     {
-      "pathPattern": "/api/actions/instead",
-      "apiPath": "/api/actions/instead"
+      "pathPattern": "/api/actions/**",
+      "apiPath": "/api/actions/**"
     },
     {
       "pathPattern": "/instead",
+      "apiPath": "/api/actions/instead"
+    },
+    {
+      "pathPattern": "/",
       "apiPath": "/api/actions/instead"
     }
   ]

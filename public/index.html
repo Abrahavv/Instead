@@ -66,8 +66,8 @@
         <button class="btn btn-primary" id="btn-share-x" type="button">
           <img src="/xcom.svg" alt="" class="icon-x icon-x-dark" aria-hidden="true" />Share on X
         </button>
-        <button class="btn" id="btn-copy-blink" type="button">Copy Solana Blink</button>
-        <a class="btn" id="btn-open-svg" href="/api/card.svg" target="_blank" rel="noopener">Live SVG ↗</a>
+        <button class="btn" id="btn-open-blink" type="button">Interactive Blink Card</button>
+        <a class="btn" id="btn-open-svg" href="/api/card.svg" target="_blank" rel="noopener">Live Card Image ↗</a>
       </div>
     </header>
 
@@ -205,8 +205,8 @@
               <dd class="mono" id="colSolanaLiquidity">--</dd>
             </div>
             <div class="metric-row">
-              <dt>Safety check</dt>
-              <dd class="mono" id="colSolanaSafety">--</dd>
+              <dt>Est. Solana swap &amp; tx fee</dt>
+              <dd class="mono pos" id="colSolanaFees">--</dd>
             </div>
           </dl>
           <a class="btn btn-mint btn-full" href="#solana-action-studio">Try Free Receipt or Buy on Solana ↓</a>
@@ -321,10 +321,17 @@
             </div>
             <h3 class="step-title">Try Free ($0) or Buy with Digital Dollars</h3>
             <p class="step-desc">
-              <strong>Just curious?</strong> Practice for free ($0 real money) by saving a test receipt. <strong>Ready to own it?</strong> Swap digital dollars (USDC) directly into <strong id="stepAssetName">GLDx</strong>.
+              <strong>Just curious?</strong> Practice for free ($0 real money) by saving a test receipt. <strong>Ready to own it?</strong> Swap digital dollars (USDC) directly into <strong id="stepAssetName">AAPLx</strong>.
             </p>
+            <div class="buy-scope-row" id="buyScopeRow" hidden>
+              <span class="mono tiny muted">AMOUNT TO BUY NOW:</span>
+              <div class="mode-toggle" id="buyScopeToggle" role="tablist">
+                <button class="mode-btn active" data-buy-scope="single" id="buyScopeSingleBtn" type="button">1st Installment</button>
+                <button class="mode-btn" data-buy-scope="total" id="buyScopeTotalBtn" type="button">Full Period Total</button>
+              </div>
+            </div>
             <div class="step-sub-actions">
-              <button class="btn btn-mint" id="executeSwapBtn" type="button">Buy Now in Wallet (USDC → GLDx)</button>
+              <button class="btn btn-mint" id="executeSwapBtn" type="button">Buy $249 in Wallet (USDC → AAPLx)</button>
               <button class="btn" id="fetchQuoteBtn" type="button">Preview Live Rate</button>
               <a class="btn" id="directJupLink" href="https://jup.ag" target="_blank" rel="noopener noreferrer">Buy on Jupiter ↗</a>
             </div>
@@ -339,24 +346,20 @@
             <div class="tx-result mono" id="txResultBox" hidden></div>
           </div>
 
-          <!-- Step 3: Share & Compare -->
+          <!-- Step 3: Share & Interactive Blink -->
           <div class="step-card" id="stepCard3">
             <div class="step-head">
               <span class="step-num mono accent-sky">STEP 3</span>
               <span class="step-status mono tiny muted">SHARE &amp; CHALLENGE</span>
             </div>
-            <h3 class="step-title">Share Your Result on X or as a Blink</h3>
+            <h3 class="step-title">Share Image Card or Interactive Blink</h3>
             <p class="step-desc">
-              Post your custom comparison card (with live CoinGecko chart &amp; savings) on X, or copy an interactive <strong>Solana Blink</strong> link so friends can test it in 1 click.
+              Post your comparison card on X, or test the <strong>Interactive Blink Card</strong> — a mini-app card that lets friends on X check live CoinGecko numbers and save a receipt in 1 click.
             </p>
             <div class="step-sub-actions">
-              <button class="btn btn-primary" id="stepShareXBtn" type="button">Share Card on X</button>
-              <button class="btn" id="copyBlinkPanelBtn" type="button">Copy Interactive Blink</button>
-              <a class="btn" id="openDialToLink" href="https://dial.to" target="_blank" rel="noopener noreferrer">Preview Blink on dial.to ↗</a>
-            </div>
-            <div class="code-box" style="margin-top:10px;margin-bottom:0">
-              <div class="code-label">BLINK LINK</div>
-              <div class="code-val mono tiny" id="blinkUrlBox">—</div>
+              <button class="btn btn-primary" id="stepShareXBtn" type="button">Share Image Card on X</button>
+              <button class="btn" id="stepOpenBlinkBtn" type="button">Preview Interactive Blink Card</button>
+              <button class="btn" id="copyShareLinkBtn" type="button">Copy Shareable Link</button>
             </div>
           </div>
         </div>
@@ -412,6 +415,28 @@
         <button class="btn btn-primary" id="modal-copy-png" type="button">1. Copy PNG Image</button>
         <button class="btn" id="modal-open-x" type="button">2. Open X Composer ↗</button>
         <button class="btn" id="modal-download-png" type="button">Download PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Solana Action / Blink Live Preview Modal -->
+  <div class="modal-backdrop" id="blink-modal" hidden>
+    <div class="modal-card modal-card-blink" role="dialog" aria-modal="true" aria-label="Interactive Solana Blink Card">
+      <div class="modal-head">
+        <span class="eyebrow accent-mint">INTERACTIVE ACTION CARD (SOLANA BLINK)</span>
+        <button class="btn btn-xs" id="blink-modal-close" type="button">Close ✕</button>
+      </div>
+      <p class="blink-explainer">
+        <strong>What is a Blink?</strong> When you share your Instead link on X, Solana wallets turn it into this interactive mini-app card so anyone can test scenarios or save a free receipt in 1 click without leaving their feed.
+      </p>
+      <div class="blink-widget" id="blinkWidgetHost">
+        <div class="mono muted tiny">Loading live Solana Action metadata from /api/actions/instead...</div>
+      </div>
+      <div class="blink-tx-status mono tiny" id="blinkTxStatus" hidden></div>
+      <div class="blink-footer-row">
+        <button class="btn btn-primary btn-xs" id="blinkCopyActionBtn" type="button">Copy Blink Link</button>
+        <a class="btn btn-xs" id="blinkDialExternalLink" href="https://dial.to" target="_blank" rel="noopener noreferrer" hidden>Open on dial.to ↗</a>
+        <span class="mono tiny muted" id="blinkLocalHint"></span>
       </div>
     </div>
   </div>

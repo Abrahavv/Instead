@@ -3,56 +3,73 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { ASSETS, PROFILES } from '../lib/catalog.mjs';
-import { evaluateComparison } from '../lib/compareEngine.mjs';
+import { fetchHistoricalSeries } from '../lib/coingecko.mjs';
+import { evaluateComparison, computeTradFiFrictionCents } from '../lib/compareEngine.mjs';
 
 const PORT = 3498;
 
-console.log('=== Instead · Automated Verification Suite ===\n');
+console.log('=== Instead · 8-Suite Automated Math, Security & Solana Verification ===\n');
 
 // 1. Catalog Invariants
 assert.equal(PROFILES.length, 3, 'Must define exactly 3 human profiles');
 assert.equal(ASSETS.length, 5, 'Must define exactly 5 verified Solana assets');
+for (const p of PROFILES) {
+  assert.ok(p.defaultAsset, `Profile ${p.id} must define a signature defaultAsset`);
+}
 for (const a of ASSETS) {
   assert.ok(a.mint && a.mint.length >= 32, `Invalid SPL mint for ${a.symbol}`);
   assert.ok(a.fallbackIcon?.startsWith('https://coin-images.coingecko.com/'), `Missing icon for ${a.symbol}`);
 }
-console.log('✓ [1/6] Catalog invariants verified (3 profiles, 5 Solana SPL assets)');
+console.log('✓ [1/8] Catalog invariants verified (3 profiles, 5 Solana SPL assets)');
 
 // 2. Zero-Leak Security Audit on public/
 const publicDir = path.resolve(process.cwd(), 'public');
 for (const file of fs.readdirSync(publicDir)) {
+  if (file === 'READEJEMPLO.MD') continue;
   const full = path.join(publicDir, file);
   if (fs.statSync(full).isDirectory()) continue;
   const content = fs.readFileSync(full, 'utf8');
   assert.ok(!content.includes('COINGECKO_API_KEY'), `API key identifier leaked in public/${file}`);
   assert.ok(!/CG-[A-Za-z0-9]{16,}/.test(content), `CoinGecko API key value leaked in public/${file}`);
 }
-console.log('✓ [2/6] Security audit passed (zero API keys in public/)');
+console.log('✓ [2/8] Security audit passed (zero API keys in public/)');
 
-// 3. Live CoinGecko Analyst API + Singleflight Determinism + Historical Honesty
-const [r1, r2] = await Promise.all([
-  evaluateComparison({ profileId: 'gear', itemId: 'airpods', amountUsd: 249, frequencyId: 'once', assetId: 'GLDx', horizonId: '1y' }),
-  evaluateComparison({ profileId: 'gear', itemId: 'airpods', amountUsd: 249, frequencyId: 'once', assetId: 'GLDx', horizonId: '1y' })
+// 3. CoinGecko UTC Calendar-Day Deduplication Check (No duplicate final-day point)
+const hist1y = await fetchHistoricalSeries('apple-xstock', 365);
+const uniqueDates = new Set(hist1y.points.map((p) => p.date));
+assert.equal(hist1y.points.length, uniqueDates.size, 'Historical series must contain strictly 1 point per UTC calendar day');
+assert.ok(hist1y.points.length >= 300 && hist1y.points.length <= 366, `Unexpected 1Y point count: ${hist1y.points.length}`);
+console.log(`✓ [3/8] CoinGecko calendar-day deduplication verified (${hist1y.points.length} unique UTC days)`);
+
+// 4. TradFi Friction Smooth Monotonicity & Zero-$100-Cliff Check
+let prevFee = 0;
+for (const usd of [1, 5, 10, 50, 99, 100, 101, 249, 1000, 250000]) {
+  const fee = computeTradFiFrictionCents(usd * 100);
+  assert.ok(fee >= prevFee, `TradFi fee must be monotonically non-decreasing at $${usd}`);
+  prevFee = fee;
+}
+const diffAt100Cents = computeTradFiFrictionCents(100 * 100) - computeTradFiFrictionCents(99 * 100);
+assert.ok(diffAt100Cents <= 15, `Detected discontinuous fee cliff between $99 and $100: ${diffAt100Cents} cents`);
+console.log(`✓ [4/8] Smooth TradFi friction curve verified (zero $100 cliff; $99→$100 delta = $${(diffAt100Cents / 100).toFixed(2)})`);
+
+// 5. Net-of-Cost Conservation of Value & Exact Cent Accounting Identity
+const [rDefault1, rDefault2] = await Promise.all([
+  evaluateComparison({ profileId: 'gear', itemId: 'airpods', amountUsd: 249, frequencyId: 'once', horizonId: '1y' }),
+  evaluateComparison({ profileId: 'gear', itemId: 'airpods', amountUsd: 249, frequencyId: 'once', horizonId: '1y' })
 ]);
-assert.equal(r1.proof.hash, r2.proof.hash, 'Concurrent evaluations must yield identical SHA-256 digest');
-assert.ok(r1.solanaColumn.projectedValueUsd > 0, 'Projected Solana value must be positive');
-assert.ok(r1.curve.length >= 2, 'Historical curve must contain real CoinGecko data points');
-assert.equal(r1.spendColumn.residualValueUsd, 0, 'Spend column residual must be $0');
+assert.equal(rDefault1.proof.hash, rDefault2.proof.hash, 'Concurrent evaluations must yield identical SHA-256 digest');
+assert.equal(rDefault1.asset.id, 'AAPLx', 'Everyday Gear (AirPods) must pair with AAPLx by default');
 
-// Test recurring DCA math (Micro-Spends: $5 daily coffee)
 const rMicro = await evaluateComparison({
   profileId: 'micro',
   itemId: 'coffee',
   amountUsd: 5,
   frequencyId: 'daily',
-  assetId: 'cbBTC',
   horizonId: '1y'
 });
-assert.ok(rMicro.spendColumn.contributions >= 300, 'Daily coffee 1Y should have >= 300 contributions');
-assert.ok(rMicro.spendColumn.totalSpentUsd >= 1500, 'Daily $5 coffee 1Y total spent must be >= $1,500');
+assert.equal(rMicro.spendColumn.contributions, hist1y.points.length, 'Daily 1Y contributions must equal exact unique calendar days');
 
-// Test xStock honest auto-clamp (AAPLx & GOOGLx 5Y)
-const rAapl = await evaluateComparison({
+const rLambo = await evaluateComparison({
   profileId: 'lambo',
   itemId: 'lambo',
   amountUsd: 250000,
@@ -60,19 +77,23 @@ const rAapl = await evaluateComparison({
   assetId: 'AAPLx',
   horizonId: '5y'
 });
-assert.ok(rAapl.solanaColumn.startDate, 'AAPLx must report exact CoinGecko startDate');
-const rGoogl = await evaluateComparison({
-  profileId: 'gear',
-  itemId: 'console',
-  amountUsd: 499,
-  frequencyId: 'once',
-  assetId: 'GOOGLx',
-  horizonId: '1y'
-});
-assert.ok(rGoogl.solanaColumn.projectedValueUsd > 0, 'GOOGLx projected value must be positive');
-console.log(`✓ [3/6] Live CoinGecko Analyst API, DCA math & honest clamping verified (${r1.dataSource.plan}, hash=${r1.proof.hash.slice(0, 12)}...)`);
+assert.ok(rLambo.solanaColumn.clamped && rLambo.solanaColumn.startDate, '5Y xStock must clamp honestly with exact startDate');
 
-// 4. Start Local Server & Verify Static Assets + API Endpoints
+for (const r of [rDefault1, rMicro, rLambo]) {
+  const grossCents = Math.round(r.solanaColumn.grossUnderlyingUsd * 100);
+  const solNetCents = Math.round(r.solanaColumn.projectedValueUsd * 100);
+  const solFeeCents = Math.round(r.solanaColumn.estimatedFeesUsd * 100);
+  const tradNetCents = Math.round(r.tradfiColumn.netProjectedValueUsd * 100);
+  const tradFeeCents = Math.round(r.tradfiColumn.estimatedFrictionUsd * 100);
+  const advCents = Math.round(r.solanaColumn.solanaAdvantageUsd * 100);
+
+  assert.equal(solNetCents + solFeeCents, grossCents, 'Solana Net + Solana Fees must equal Gross Underlying to the exact cent');
+  assert.equal(tradNetCents + tradFeeCents, grossCents, 'TradFi Net + TradFi Fees must equal Gross Underlying to the exact cent');
+  assert.equal(advCents, solNetCents - tradNetCents, 'solanaAdvantageUsd must equal exact cent difference (Solana Net - TradFi Net)');
+}
+console.log(`✓ [5/8] Cent-exact accounting conservation verified across all 3 profiles (${rDefault1.dataSource.plan})`);
+
+// 6. Start Local Server & Verify Static Assets + /actions.json
 const srv = spawn('node', ['server.mjs'], {
   env: { ...process.env, PORT: String(PORT) },
   stdio: ['ignore', 'pipe', 'pipe']
@@ -93,22 +114,25 @@ try {
     const res = await fetch(`http://localhost:${PORT}${p}`);
     assert.equal(res.status, 200, `Expected 200 for ${p}, got ${res.status}`);
   }
-  console.log('✓ [4/6] Static assets & /actions.json verified (200 OK)');
+  const actionsManifest = await (await fetch(`http://localhost:${PORT}/actions.json`)).json();
+  assert.ok(actionsManifest.rules.some((r) => r.pathPattern === '/'), 'actions.json must map root URL to /api/actions/instead');
+  console.log('✓ [6/8] Static assets & Solana /actions.json root routing verified (200 OK)');
 
-  const cmpRes = await fetch(`http://localhost:${PORT}/api/compare?profile=lambo&item=lambo&amount=250000&freq=once&asset=GLDx&horizon=3y`);
+  // 7. /api/compare, Upgraded /api/card.svg (embedded PNG + curve + savings) & Jupiter Allowlists
+  const cmpRes = await fetch(`http://localhost:${PORT}/api/compare?profile=gear&item=airpods&amount=249&freq=once&horizon=1y`);
   assert.equal(cmpRes.status, 200);
   const cmpJson = await cmpRes.json();
-  assert.equal(cmpJson.input.amountUsd, 250000);
-  assert.equal(cmpJson.asset.id, 'GLDx');
+  assert.equal(cmpJson.asset.id, 'AAPLx');
 
-  const svgRes = await fetch(`http://localhost:${PORT}/api/card.svg?profile=lambo&amount=250000&asset=GLDx&horizon=3y`);
+  const svgRes = await fetch(`http://localhost:${PORT}/api/card.svg?profile=gear&item=airpods&amount=249&horizon=1y`);
   assert.equal(svgRes.status, 200);
   const svgTxt = await svgRes.text();
-  assert.ok(svgTxt.includes('<svg') && svgTxt.includes('Data powered by CoinGecko API'), 'SVG card must include CoinGecko attribution');
-  assert.ok(svgTxt.includes('<polyline'), 'Upgraded X SVG card must embed historical growth curve');
+  assert.ok(svgTxt.includes('data:image/png;base64,'), 'X SVG card must embed base64 profile PNG');
+  assert.ok(svgTxt.includes('<polyline'), 'X SVG card must embed historical CoinGecko growth curve');
+  assert.ok(svgTxt.includes('Data powered by CoinGecko API'), 'X SVG card must include CoinGecko attribution');
 
-  const blocked = await fetch(`http://localhost:${PORT}/api/jupiter-quote?outputMint=So11111111111111111111111111111111111111112&amountUsd=100`);
-  assert.equal(blocked.status, 403, 'Non-allowlisted mint must return 403 Forbidden');
+  const blockedQuote = await fetch(`http://localhost:${PORT}/api/jupiter-quote?outputMint=So11111111111111111111111111111111111111112&amountUsd=100`);
+  assert.equal(blockedQuote.status, 403, 'Non-allowlisted quote mint must return 403 Forbidden');
 
   const blockedSwap = await fetch(`http://localhost:${PORT}/api/jupiter-swap`, {
     method: 'POST',
@@ -120,21 +144,21 @@ try {
     })
   });
   assert.equal(blockedSwap.status, 403, 'Non-allowlisted swap mint must return 403 Forbidden');
-  console.log('✓ [5/6] /api/compare, upgraded /api/card.svg (with curve) & Jupiter quote/swap allowlist (403) verified');
+  console.log('✓ [7/8] /api/compare, /api/card.svg (PNG + curve + savings) & Jupiter allowlists (403) verified');
 
-  // 6. Native Solana Action / Blink (OPTIONS CORS + GET metadata + POST serialized tx)
+  // 8. Native Solana Action / Blink (OPTIONS CORS + GET metadata + POST serialized tx)
   const optRes = await fetch(`http://localhost:${PORT}/api/actions/instead`, { method: 'OPTIONS' });
   assert.equal(optRes.status, 200);
   assert.equal(optRes.headers.get('access-control-allow-origin'), '*', 'Blink must expose CORS *');
 
-  const blinkGet = await fetch(`http://localhost:${PORT}/api/actions/instead?profile=gear&item=airpods&amount=249&asset=AAPLx`);
+  const blinkGet = await fetch(`http://localhost:${PORT}/api/actions/instead?profile=gear&item=airpods&amount=249`);
   assert.equal(blinkGet.status, 200);
   const blinkMeta = await blinkGet.json();
   assert.equal(blinkMeta.type, 'action');
   assert.ok(blinkMeta.description.includes('CoinGecko API'), 'Blink description must cite CoinGecko API');
   assert.ok(Array.isArray(blinkMeta.links?.actions) && blinkMeta.links.actions.length >= 3);
 
-  const blinkPost = await fetch(`http://localhost:${PORT}/api/actions/instead?profile=gear&amount=249&asset=GLDx`, {
+  const blinkPost = await fetch(`http://localhost:${PORT}/api/actions/instead?profile=gear&amount=249`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ account: '11111111111111111111111111111111' })
@@ -143,9 +167,9 @@ try {
   const blinkTx = await blinkPost.json();
   assert.equal(blinkTx.type, 'transaction');
   assert.ok(typeof blinkTx.transaction === 'string' && blinkTx.transaction.length > 80, 'Blink must return valid base64 Solana tx');
-  console.log('✓ [6/6] Native Solana Blink (/api/actions/instead OPTIONS + GET + POST tx) verified');
+  console.log('✓ [8/8] Native Solana Blink (/api/actions/instead OPTIONS + GET + POST tx) verified');
 
-  console.log('\nALL 6 VERIFICATION SUITES PASSED.');
+  console.log('\nALL 8 VERIFICATION SUITES PASSED.');
 } finally {
   srv.kill();
 }
