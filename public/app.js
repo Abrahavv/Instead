@@ -1,5 +1,7 @@
 const MEMO_PROGRAM_ID = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const DEVNET_RPC = 'https://api.devnet.solana.com';
+const MAINNET_RPC = 'https://api.mainnet-beta.solana.com';
 
 const PROFILE_ART = {
   micro: { src: '/cafe.png', tintClass: 'tint-micro', alt: 'Daily Coffee' },
@@ -814,6 +816,41 @@ async function fetchLiveJupiterQuote() {
   }
 }
 
+async function checkMainnetUsdcPreflight(pubkey, neededUsd) {
+  try {
+    const [balRes, tokRes] = await Promise.all([
+      fetch(MAINNET_RPC, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [pubkey] })
+      }),
+      fetch(MAINNET_RPC, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'getTokenAccountsByOwner',
+          params: [pubkey, { mint: USDC_MINT }, { encoding: 'jsonParsed' }]
+        })
+      })
+    ]);
+    if (!balRes.ok || !tokRes.ok) return { checked: false };
+    const balJson = await balRes.json();
+    const tokJson = await tokRes.json();
+    if (balJson.error || tokJson.error) return { checked: false };
+
+    const sol = (balJson?.result?.value || 0) / 1e9;
+    const usdc = (tokJson?.result?.value || []).reduce(
+      (sum, acc) => sum + Number(acc?.account?.data?.parsed?.info?.tokenAmount?.uiAmount || 0),
+      0
+    );
+    return { checked: true, sol, usdc, enoughUsdc: usdc >= neededUsd, enoughSol: sol >= 0.002 };
+  } catch {
+    return { checked: false };
+  }
+}
+
 async function executeDirectJupiterSwap() {
   if (!state.data) return;
   if (!state.wallet) {
@@ -827,8 +864,22 @@ async function executeDirectJupiterSwap() {
   const btn = document.getElementById('executeSwapBtn');
   const box = document.getElementById('jupiterQuoteBox');
   btn.disabled = true;
-  btn.textContent = `Preparing ${asset.symbol} Order...`;
+  btn.textContent = 'Checking Wallet Balance...';
   try {
+    const pre = await checkMainnetUsdcPreflight(state.wallet.pubkey, buyAmt);
+    if (pre.checked && (!pre.enoughUsdc || !pre.enoughSol)) {
+      const missing = [];
+      if (!pre.enoughUsdc) missing.push(`${fmtUsd(buyAmt)} USDC (you have ${fmtUsd(pre.usdc)})`);
+      if (!pre.enoughSol) missing.push(`~0.002 SOL for network fee (you have ${pre.sol.toFixed(4)} SOL)`);
+      box.innerHTML = `
+        <div class="warn mono" style="font-weight:700">INSUFFICIENT MAINNET BALANCE FOR DIRECT SWAP</div>
+        <div class="muted mono tiny" style="margin-top:4px">Needed: ${escHtml(missing.join(' + '))}.</div>
+        <div class="mono tiny" style="margin-top:6px">Tip: Click <strong>"Save Free Test Receipt (Devnet)"</strong> below to test Solana with $0 real money, or click <strong>"Buy on Jupiter ↗"</strong> to swap with any token you hold.</div>`;
+      box.hidden = false;
+      return;
+    }
+
+    btn.textContent = `Preparing ${asset.symbol} Order...`;
     const res = await fetch('/api/jupiter-swap', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
