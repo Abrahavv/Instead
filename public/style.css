@@ -46,6 +46,7 @@ html, body {
   font-family: var(--font-sans);
   font-size: 13px;
   line-height: 1.45;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -1783,6 +1784,70 @@ a {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .profile-tabs {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .shell {
+    padding: 0 14px 40px;
+  }
+  .masthead {
+    padding: 20px 0 18px;
+    gap: 16px;
+  }
+  .masthead-title {
+    font-size: 30px;
+  }
+  .masthead-actions {
+    width: 100%;
+  }
+  .masthead-actions .btn {
+    flex: 1 1 auto;
+  }
+  .profile-art-box {
+    width: 62px;
+    height: 62px;
+    padding: 6px;
+  }
+  .spend-art-badge {
+    width: 72px;
+    height: 72px;
+    padding: 8px;
+  }
+  .big-num {
+    font-size: 26px;
+  }
+  .controls-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .mode-toggle {
+    flex-wrap: wrap;
+  }
+  .bk-search-group {
+    max-width: 100%;
+    width: 100%;
+  }
+  .bk-summary-row {
+    grid-template-columns: 1fr auto;
+  }
+  .bk-token-cell {
+    grid-column: 1 / -1;
+  }
+  .blink-btn-grid {
+    grid-template-columns: 1fr;
+  }
+  .toast {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+  }
+}
+
+@media (max-width: 420px) {
+  .asset-pills,
+  .transparency-grid {
     grid-template-columns: 1fr;
   }
 }

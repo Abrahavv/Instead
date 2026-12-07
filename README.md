@@ -86,7 +86,7 @@ flowchart LR
 
 ## 3. How CoinGecko API is Used
 
-All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko.mjs) and [`lib/preSwapCheck.mjs`](lib/preSwapCheck.mjs) with `x-cg-pro-api-key` read from environment variables (zero client leaks), protected by singleflight coalescing and tiered TTL caches (`60s` live / `10m` token info / `6h` historical):
+All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko.mjs) and [`lib/preSwapCheck.mjs`](lib/preSwapCheck.mjs) with `x-cg-pro-api-key` read from environment variables (zero client leaks), protected by singleflight coalescing, tiered in-memory TTL caches (`60s` live / `60s` Pre-Swap / `10m` token info / `6h` historical), `45s` Vercel Edge CDN caching (`stale-while-revalidate=120`), and a `30 req/min` per-IP rate limiter on `/api/token-check`:
 
 1. **Historical Prices (`/coins/{id}/market_chart?days=365|1095|1825&interval=daily`):** Deduplicated to 1 unique point per UTC calendar day to compute exact one-time and recurring DCA (`daily` / `weekly` / `monthly`) backtests. Newer tokenized stocks (`xStocks`) auto-clamp honestly to their exact CoinGecko launch date — zero fabricated numbers.
 2. **Solana Onchain Multi-Token Prices & Top Pools (`/onchain/networks/solana/tokens/multi/{mints}?include=top_pools`):** Fetches live Solana DEX prices, official token icons, 24h volumes, and primary pool liquidity reserves for all 5 verified assets.
@@ -159,6 +159,7 @@ Instead/
     ├── style.css            # Aevo obsidian design system (#07080a) + vibrant semantic accents
     ├── app.js               # Pure SVG charts, Wallet Standard, Portfolio, Blink Simulator & PNG export
     ├── actions.json         # Solana Actions root discovery manifest
+    ├── robots.txt           # SEO crawl policy (indexes /, protects /api/* from bot quota drain)
     └── cafe.png / apple.png / lambo.png / Solana.svg / coingeko.svg / xcom.svg
 ```
 

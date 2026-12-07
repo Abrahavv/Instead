@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Allow: /api/card.svg
+Disallow: /api/compare
+Disallow: /api/token-check
+Disallow: /api/wallet-balances
+Disallow: /api/jupiter-quote
+Disallow: /api/jupiter-swap

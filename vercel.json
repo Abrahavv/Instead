@@ -6,7 +6,21 @@
   ],
   "headers": [
     {
-      "source": "/api/(compare|jupiter-quote|jupiter-swap|token-check|wallet-balances|card.svg)",
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "X-Frame-Options", "value": "DENY" }
+      ]
+    },
+    {
+      "source": "/api/(compare|token-check|card.svg)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, s-maxage=45, stale-while-revalidate=120" }
+      ]
+    },
+    {
+      "source": "/api/(jupiter-quote|jupiter-swap|wallet-balances)",
       "headers": [
         { "key": "Cache-Control", "value": "no-store" }
       ]
