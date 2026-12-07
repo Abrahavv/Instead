@@ -637,23 +637,60 @@ async function connectWallet(entry) {
   try {
     if (entry.kind === 'standard') {
       const w = entry.standardWallet;
-      const res = await w.features['standard:connect'].connect();
+      const connectFeat = w.features?.['standard:connect'];
+      if (!connectFeat || typeof connectFeat.connect !== 'function') {
+        throw new Error(`${w.name} does not expose standard:connect`);
+      }
+      const res = await connectFeat.connect();
       const account = res?.accounts?.[0] || w.accounts?.[0];
       if (!account?.address) throw new Error('No account returned');
+
+      let unsubscribe = null;
+      const eventsFeat = w.features?.['standard:events'];
+      if (eventsFeat && typeof eventsFeat.on === 'function') {
+        unsubscribe = eventsFeat.on('change', ({ accounts }) => {
+          if (!accounts || accounts.length === 0) {
+            state.wallet = null;
+            updateWalletUi();
+          } else if (state.wallet) {
+            state.wallet.standardAccount = accounts[0];
+            state.wallet.pubkey = accounts[0].address;
+            updateWalletUi();
+          }
+        });
+      }
+
       state.wallet = {
         name: w.name,
         icon: w.icon || '',
         pubkey: account.address,
         kind: 'standard',
         standardWallet: w,
-        standardAccount: account
+        standardAccount: account,
+        unsubscribe
       };
     } else {
       const p = entry.legacyProvider;
       const resp = await p.connect();
       const pk = (resp?.publicKey || p.publicKey)?.toString();
       if (!pk) throw new Error('No publicKey returned');
-      state.wallet = { name: entry.name, icon: '', pubkey: pk, kind: 'legacy', legacyProvider: p };
+
+      const onDisc = () => {
+        state.wallet = null;
+        updateWalletUi();
+      };
+      if (typeof p.on === 'function') p.on('disconnect', onDisc);
+
+      state.wallet = {
+        name: entry.name,
+        icon: '',
+        pubkey: pk,
+        kind: 'legacy',
+        legacyProvider: p,
+        unsubscribe: () => {
+          if (typeof p.off === 'function') p.off('disconnect', onDisc);
+        }
+      };
     }
     document.getElementById('wallet-modal').hidden = true;
     updateWalletUi();
@@ -665,15 +702,17 @@ async function connectWallet(entry) {
 
 async function disconnectWallet() {
   if (!state.wallet) return;
-  try {
-    if (state.wallet.kind === 'standard') {
-      await state.wallet.standardWallet?.features?.['standard:disconnect']?.disconnect?.();
-    } else {
-      await state.wallet.legacyProvider?.disconnect?.();
-    }
-  } catch {}
+  const w = state.wallet;
   state.wallet = null;
   updateWalletUi();
+  try {
+    if (typeof w.unsubscribe === 'function') w.unsubscribe();
+    if (w.kind === 'standard') {
+      await w.standardWallet?.features?.['standard:disconnect']?.disconnect?.();
+    } else {
+      await w.legacyProvider?.disconnect?.();
+    }
+  } catch {}
   showToast('Wallet disconnected');
 }
 
@@ -1264,5 +1303,6 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+updateWalletUi();
 syncControls();
 runComparison();
