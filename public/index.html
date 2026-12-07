@@ -289,128 +289,201 @@
         </div>
       </section>
 
-      <!-- Pre-Swap Token Safety Check + Direct Buy on Jupiter + Viral X Card -->
-      <section class="panel action-studio-panel" id="solana-action-studio" aria-label="Pre-Swap Safety Check and Share">
-        <div class="consumer-action-grid">
-          <!-- Left: Pre-Swap Token Check (Plain Language Before You Buy) -->
-          <div class="action-box">
-            <div class="action-box-head">
-              <div>
-                <span class="eyebrow accent-mint" style="margin-bottom:3px">PRE-SWAP SAFETY CHECK · BEFORE YOU BUY</span>
-                <h2 class="panel-title">Check Any Solana Token in Plain English</h2>
-              </div>
-              <span class="tag-pill" id="preswapVerdictBadge">CHECKING...</span>
-            </div>
+      <!-- CoinGecko Builder Kit Style: Full-Width Pre-Swap Token Safety Check -->
+      <section class="panel bk-panel" id="solana-action-studio" aria-label="Pre-Swap Token Safety Check">
+        <div class="bk-toolbar">
+          <div>
+            <span class="eyebrow accent-mint" style="margin-bottom:3px">PRE-SWAP TOKEN CHECK · BEFORE YOU BUY</span>
+            <h2 class="panel-title">Inspect Any Solana Token in Plain English</h2>
+          </div>
+          <div class="bk-search-group">
+            <input id="preswapMintInput" class="preswap-input mono" type="text" placeholder="Paste any Solana token address..." aria-label="Solana token address" />
+            <button class="btn btn-primary btn-xs" id="preswapCheckBtn" type="button">Check Token</button>
+          </div>
+        </div>
 
-            <div class="preswap-search-row">
-              <input id="preswapMintInput" class="preswap-input mono" type="text" placeholder="Paste any Solana token address..." aria-label="Solana token address" />
-              <button class="btn btn-primary btn-xs" id="preswapCheckBtn" type="button">Check Safety</button>
-            </div>
+        <div class="preswap-quick-row">
+          <span class="mono tiny muted">QUICK CHECK:</span>
+          <button class="preset-btn active" id="preswapCurrentBtn" type="button">Selected Asset</button>
+          <button class="preset-btn" data-quick-mint="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN" type="button">JUP</button>
+          <button class="preset-btn" data-quick-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" type="button">BONK</button>
+          <button class="preset-btn" data-quick-mint="So11111111111111111111111111111111111111112" type="button">WSOL</button>
+        </div>
 
-            <div class="preswap-quick-row">
-              <span class="mono tiny muted">QUICK CHECK:</span>
-              <button class="preset-btn active" id="preswapCurrentBtn" type="button">Selected Asset</button>
-              <button class="preset-btn" data-quick-mint="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN" type="button">JUP</button>
-              <button class="preset-btn" data-quick-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" type="button">BONK</button>
-              <button class="preset-btn" data-quick-mint="So11111111111111111111111111111111111111112" type="button">WSOL</button>
-            </div>
+        <div class="preswap-error neg mono tiny" id="preswapErrorBox" hidden></div>
 
-            <div class="preswap-error neg mono tiny" id="preswapErrorBox" hidden></div>
-
-            <div class="preswap-report" id="preswapReport">
-              <div class="preswap-token-head">
-                <div class="preswap-token-id">
-                  <img id="preswapIcon" class="asset-icon" alt="" hidden />
-                  <div>
-                    <strong class="mono" id="preswapTitle">--</strong>
-                    <div class="muted tiny mono" id="preswapSub">Liquidity · Pool Age · Mint/Freeze · Holders · Sell Pressure</div>
-                  </div>
-                </div>
-                <span class="mono tiny muted" id="preswapGtScore"></span>
-              </div>
-
-              <div class="preswap-grid">
-                <div class="preswap-metric">
-                  <span class="eyebrow">LIQUIDITY (CASH-OUT)</span>
-                  <strong class="mono" id="psLiquidityVal">--</strong>
-                  <span class="tiny muted" id="psLiquidityPlain">--</span>
-                </div>
-                <div class="preswap-metric">
-                  <span class="eyebrow">POOL AGE</span>
-                  <strong class="mono" id="psAgeVal">--</strong>
-                  <span class="tiny muted" id="psAgePlain">--</span>
-                </div>
-                <div class="preswap-metric">
-                  <span class="eyebrow">MINT &amp; FREEZE AUTHORITY</span>
-                  <strong class="mono" id="psAuthVal">--</strong>
-                  <span class="tiny muted" id="psAuthPlain">--</span>
-                </div>
-                <div class="preswap-metric">
-                  <span class="eyebrow">HOLDER CONCENTRATION</span>
-                  <strong class="mono" id="psHoldersVal">--</strong>
-                  <span class="tiny muted" id="psHoldersPlain">--</span>
-                </div>
-              </div>
-
-              <div class="pressure-box">
-                <div class="pressure-head">
-                  <span class="eyebrow" style="margin:0">RECENT SELL PRESSURE (LIVE DEX TRADES)</span>
-                  <span class="mono tiny" id="psPressureRatio">--</span>
-                </div>
-                <div class="pressure-bar" aria-label="Buy vs Sell ratio">
-                  <div class="pressure-buy" id="psBuyBar" style="width:50%"></div>
-                  <div class="pressure-sell" id="psSellBar" style="width:50%"></div>
-                </div>
-                <div class="tiny muted" id="psPressurePlain">--</div>
-              </div>
-            </div>
-
-            <a class="btn btn-mint btn-lg btn-full" id="directJupLink" href="https://jup.ag" target="_blank" rel="noopener noreferrer">
-              Buy on Jupiter ↗
-            </a>
-
-            <div class="inline-helper-row">
-              <span class="tiny muted">Want to test Solana with $0 real money?</span>
-              <button class="text-link mono tiny" id="freePrimaryBtn" type="button">Save Free Test Receipt (Devnet)</button>
-              <span class="muted tiny">·</span>
-              <button class="text-link mono tiny" id="airdropDevnetBtn" type="button">+ Free Test SOL</button>
-            </div>
-            <div class="tx-result mono" id="txResultBox" hidden></div>
-
-            <details class="tech-details">
-              <summary class="mono tiny muted">Technical Proof Details (SHA-256 &amp; Solana Memo for Judges)</summary>
-              <div class="code-grid" style="margin-top:10px">
-                <div class="code-box">
-                  <div class="code-label">SOLANA MEMO PAYLOAD</div>
-                  <div class="code-val mono" id="memoPayloadBox">—</div>
-                </div>
-                <div class="code-box">
-                  <div class="code-label">CANONICAL SHA-256 DIGEST</div>
-                  <div class="code-val mono tiny" id="fullHashBox">—</div>
-                </div>
-              </div>
-            </details>
+        <!-- Builder Kit Expandable Token Row -->
+        <div class="bk-token-container" id="preswapReport">
+          <div class="bk-col-labels mono tiny muted">
+            <span>TOKEN</span>
+            <span class="num">PRICE</span>
+            <span class="num">24H</span>
+            <span class="num">LIQUIDITY</span>
+            <span class="num">SAFETY</span>
           </div>
 
-          <!-- Right: Live Poster X Card Preview & 1-Click Share -->
-          <div class="share-box">
-            <div class="share-box-head">
-              <span class="eyebrow accent-sky" style="margin:0">YOUR VIRAL X CARD</span>
-              <span class="mono tiny muted">1200×630 HD</span>
+          <div class="bk-summary-row">
+            <div class="bk-token-cell">
+              <img id="preswapIcon" class="bk-token-icon" alt="" hidden />
+              <div>
+                <div class="bk-token-top">
+                  <strong class="mono" id="preswapSymbol">--</strong>
+                  <span class="bk-cat-pill" id="preswapCategory">--</span>
+                </div>
+                <div class="muted tiny" id="preswapName">--</div>
+              </div>
             </div>
-            <button class="card-thumb-btn" id="thumbPreviewBtn" type="button" title="Click to share on X">
-              <img id="liveCardThumb" class="card-thumb-img" src="/api/card.svg" alt="Live X Share Card preview" />
-            </button>
-            <button class="btn btn-primary btn-lg btn-full" id="stepShareXBtn" type="button">
-              <img src="/xcom.svg" alt="" class="icon-x icon-x-dark" aria-hidden="true" />Share Card on X
-            </button>
-            <div class="share-links-row">
-              <button class="text-link mono tiny" id="stepOpenBlinkBtn" type="button">Preview Interactive Blink</button>
-              <span class="muted tiny">·</span>
-              <button class="text-link mono tiny" id="copyShareLinkBtn" type="button">Copy Share Link</button>
+            <div class="num mono bk-price-val" id="preswapPrice">--</div>
+            <div class="num mono" id="preswapChg24">--</div>
+            <div class="num mono" id="preswapLiqTop">--</div>
+            <div class="num">
+              <span class="bk-gt-badge mono" id="preswapVerdictBadge">GT --</span>
+            </div>
+          </div>
+
+          <!-- 4 Side-by-Side Builder Kit Detail Cards -->
+          <div class="bk-cards-grid">
+            <!-- Card 1: PRICE, LAST 7 DAYS -->
+            <div class="bk-card">
+              <span class="eyebrow">PRICE, LAST 7 DAYS</span>
+              <div id="psSparklineHost" class="bk-spark-host"></div>
+              <div class="bk-spark-foot mono tiny">
+                <div>
+                  <div class="muted" id="psLow7d">Low --</div>
+                  <div class="muted" id="psHigh7d">High --</div>
+                </div>
+                <span id="psChg7d">--</span>
+              </div>
+            </div>
+
+            <!-- Card 2: SAFETY CHECKS -->
+            <div class="bk-card">
+              <span class="eyebrow">SAFETY CHECKS</span>
+              <dl class="bk-kv-list">
+                <div class="bk-kv-row">
+                  <dt>GT Score</dt>
+                  <dd><span class="bk-gt-pill mono" id="psGtScorePill">--</span></dd>
+                </div>
+                <div class="bk-kv-row">
+                  <dt>Mint authority</dt>
+                  <dd class="mono" id="psMintAuth">--</dd>
+                </div>
+                <div class="bk-kv-row">
+                  <dt>Freeze authority</dt>
+                  <dd class="mono" id="psFreezeAuth">--</dd>
+                </div>
+                <div class="bk-kv-row">
+                  <dt>Top 10 holders</dt>
+                  <dd class="mono" id="psTop10">--</dd>
+                </div>
+                <div class="bk-kv-row">
+                  <dt>Holders</dt>
+                  <dd class="mono" id="psHoldersCount">--</dd>
+                </div>
+                <div class="bk-kv-row">
+                  <dt>Honeypot</dt>
+                  <dd class="mono" id="psHoneypot">--</dd>
+                </div>
+              </dl>
+            </div>
+
+            <!-- Card 3: RECENT TRADES & SELL PRESSURE -->
+            <div class="bk-card">
+              <span class="eyebrow">RECENT TRADES</span>
+              <dl class="bk-kv-list">
+                <div class="bk-kv-row">
+                  <dt>Buy pressure</dt>
+                  <dd class="mono pos" id="psBuyPct">--</dd>
+                </div>
+                <div class="bk-kv-row">
+                  <dt>Sell pressure</dt>
+                  <dd class="mono neg" id="psSellPct">--</dd>
+                </div>
+                <div class="bk-kv-row">
+                  <dt>Buys / sells</dt>
+                  <dd class="mono" id="psBuySellCount">--</dd>
+                </div>
+                <div class="bk-kv-row">
+                  <dt>Buy volume</dt>
+                  <dd class="mono" id="psBuyVol">--</dd>
+                </div>
+                <div class="bk-kv-row">
+                  <dt>Sell volume</dt>
+                  <dd class="mono" id="psSellVol">--</dd>
+                </div>
+                <div class="bk-kv-row">
+                  <dt>Pool age</dt>
+                  <dd class="mono" id="psPoolAge">--</dd>
+                </div>
+              </dl>
+              <div class="pressure-bar" style="margin-top:auto" aria-label="Buy vs Sell ratio">
+                <div class="pressure-buy" id="psBuyBar" style="width:50%"></div>
+                <div class="pressure-sell" id="psSellBar" style="width:50%"></div>
+              </div>
+            </div>
+
+            <!-- Card 4: MARKET & DIRECT BUY -->
+            <div class="bk-card">
+              <span class="eyebrow">MARKET</span>
+              <dl class="bk-kv-list">
+                <div class="bk-kv-row">
+                  <dt>Liquidity in pools</dt>
+                  <dd class="mono" id="psLiquidityVal">--</dd>
+                </div>
+                <div class="bk-kv-row">
+                  <dt>24h volume</dt>
+                  <dd class="mono" id="psVol24h">--</dd>
+                </div>
+              </dl>
+              <p class="bk-issuer-note" id="psIssuerNote">--</p>
+              <div class="bk-ext-links mono tiny">
+                <span class="muted" id="psShortMint">--</span>
+                <a class="accent-mint" id="psGeckoLink" href="https://www.geckoterminal.com/solana" target="_blank" rel="noopener noreferrer">GeckoTerminal ↗</a>
+                <a class="accent-mint" id="psCgLink" href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko ↗</a>
+              </div>
+              <a class="btn btn-mint btn-xs btn-full" style="margin-top:8px" id="directJupLink" href="https://jup.ag" target="_blank" rel="noopener noreferrer">
+                Buy Directly on Jupiter ↗
+              </a>
             </div>
           </div>
         </div>
+
+        <!-- Bottom Action Strip: Viral X Card Preview + Free Devnet Receipt -->
+        <div class="bk-bottom-strip">
+          <div class="bk-share-mini">
+            <button class="bk-thumb-mini" id="thumbPreviewBtn" type="button" title="Open X Share Card">
+              <img id="liveCardThumb" src="/api/card.svg" alt="Live X Card preview" />
+            </button>
+            <div>
+              <strong style="display:block;font-size:13.5px">Share Your Comparison Card on X</strong>
+              <span class="tiny muted">1200×630 HD poster with live CoinGecko chart &amp; Solana savings</span>
+            </div>
+          </div>
+          <div class="bk-bottom-actions">
+            <button class="btn btn-primary" id="stepShareXBtn" type="button">
+              <img src="/xcom.svg" alt="" class="icon-x icon-x-dark" aria-hidden="true" />Share Card on X
+            </button>
+            <button class="btn" id="stepOpenBlinkBtn" type="button">Interactive Blink</button>
+            <button class="btn" id="freePrimaryBtn" type="button">Free Test Receipt ($0)</button>
+            <button class="btn btn-xs" id="airdropDevnetBtn" type="button" title="Get free Devnet SOL">+ Test SOL</button>
+          </div>
+        </div>
+
+        <div class="tx-result mono" id="txResultBox" hidden></div>
+
+        <details class="tech-details">
+          <summary class="mono tiny muted">Technical Proof Details (SHA-256 &amp; Solana Memo for Judges)</summary>
+          <div class="code-grid" style="margin-top:10px">
+            <div class="code-box">
+              <div class="code-label">SOLANA MEMO PAYLOAD</div>
+              <div class="code-val mono" id="memoPayloadBox">—</div>
+            </div>
+            <div class="code-box">
+              <div class="code-label">CANONICAL SHA-256 DIGEST</div>
+              <div class="code-val mono tiny" id="fullHashBox">—</div>
+            </div>
+          </div>
+        </details>
       </section>
     </main>
 

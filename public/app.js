@@ -1277,6 +1277,47 @@ function statusClass(s) {
   return s === 'GOOD' ? 'pos' : s === 'RISK' ? 'neg' : 'warn';
 }
 
+function render7dSparklineSvg(spark) {
+  const host = document.getElementById('psSparklineHost');
+  if (!host) return;
+  if (!spark || !Array.isArray(spark.prices) || spark.prices.length < 2) {
+    host.innerHTML = '<div class="mono muted tiny">7-day pool chart unavailable</div>';
+    return;
+  }
+  const prices = spark.prices;
+  const minP = Math.min(...prices);
+  const maxP = Math.max(...prices);
+  const span = Math.max(1e-9, maxP - minP);
+  const W = 240;
+  const H = 88;
+  const padY = 8;
+
+  const pts = prices.map((p, i) => {
+    const x = (i / (prices.length - 1)) * W;
+    const y = padY + (1 - (p - minP) / span) * (H - padY * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+
+  const isPos = spark.change7dPct >= 0;
+  const stroke = isPos ? '#22c55e' : '#ef4444';
+  const fill = isPos ? 'rgba(34,197,94,0.14)' : 'rgba(239,68,68,0.14)';
+  const area = `M 0,${H} L ${pts.join(' L ')} L ${W},${H} Z`;
+
+  host.innerHTML = `
+  <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="7-day price sparkline">
+    <path d="${area}" fill="${fill}"/>
+    <polyline points="${pts.join(' ')}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+
+function fmtCompactCount(n) {
+  if (n == null || !Number.isFinite(Number(n))) return '—';
+  const v = Number(n);
+  if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
+  if (v >= 1e3) return `${(v / 1e3).toFixed(2)}K`;
+  return String(v);
+}
+
 async function runPreSwapCheck(mint, isCurrentAsset = false) {
   const clean = String(mint || '').trim();
   if (!clean) return;
@@ -1284,12 +1325,11 @@ async function runPreSwapCheck(mint, isCurrentAsset = false) {
   const errBox = document.getElementById('preswapErrorBox');
   const badge = document.getElementById('preswapVerdictBadge');
   const input = document.getElementById('preswapMintInput');
-  if (input && !isCurrentAsset) input.value = clean;
-  if (input && isCurrentAsset) input.value = clean;
+  if (input) input.value = clean;
   if (errBox) errBox.hidden = true;
   if (badge) {
-    badge.textContent = 'CHECKING...';
-    badge.className = 'tag-pill muted';
+    badge.textContent = 'LOADING...';
+    badge.className = 'bk-gt-badge mono';
   }
 
   document.getElementById('preswapCurrentBtn')?.classList.toggle('active', isCurrentAsset);
@@ -1313,11 +1353,7 @@ async function runPreSwapCheck(mint, isCurrentAsset = false) {
     if (seq !== preswapSeq) return;
     if (!res.ok) throw new Error(r.error || `HTTP ${res.status}`);
 
-    if (badge) {
-      badge.textContent = r.verdictLabel;
-      badge.className = `tag-pill ${r.verdict === 'HIGH_RISK' ? 'neg' : r.verdict === 'SAFE' ? 'pos' : 'accent-mint'}`;
-    }
-
+    // Header Row (Builder Kit style)
     const icon = document.getElementById('preswapIcon');
     if (icon) {
       if (r.imageUrl) {
@@ -1327,40 +1363,85 @@ async function runPreSwapCheck(mint, isCurrentAsset = false) {
         icon.hidden = true;
       }
     }
-    document.getElementById('preswapTitle').textContent = `${r.symbol} · ${r.name}`;
-    document.getElementById('preswapSub').textContent = `Mint: ${r.mint.slice(0, 6)}...${r.mint.slice(-6)} · Top Pool: ${r.liquidity.topPoolName}`;
-    document.getElementById('preswapGtScore').textContent = r.gtScore != null ? `CoinGecko Score: ${r.gtScore}/100` : '';
+    document.getElementById('preswapSymbol').textContent = r.symbol;
+    document.getElementById('preswapCategory').textContent = r.categoryBadge;
+    document.getElementById('preswapName').textContent = r.name;
+    document.getElementById('preswapPrice').textContent = fmtUsd(r.priceUsd, r.priceUsd && r.priceUsd < 1 ? 5 : 2);
 
-    const liqVal = document.getElementById('psLiquidityVal');
-    liqVal.textContent = fmtCompactUsd(r.liquidity.totalTopPoolsUsd);
-    liqVal.className = `mono ${statusClass(r.liquidity.status)}`;
-    document.getElementById('psLiquidityPlain').textContent = r.liquidity.plain;
+    const chg24 = Number(r.change24hPct || 0);
+    const chg24El = document.getElementById('preswapChg24');
+    chg24El.textContent = `${chg24 >= 0 ? '+' : ''}${chg24.toFixed(2)}%`;
+    chg24El.className = `num mono ${chg24 >= 0 ? 'pos' : 'neg'}`;
 
-    const ageVal = document.getElementById('psAgeVal');
-    ageVal.textContent = r.poolAge.days != null ? `${r.poolAge.days} days` : 'Unknown';
-    ageVal.className = `mono ${statusClass(r.poolAge.status)}`;
-    document.getElementById('psAgePlain').textContent = r.poolAge.plain;
+    document.getElementById('preswapLiqTop').textContent = fmtCompactUsd(r.liquidity.totalTopPoolsUsd);
 
-    const authVal = document.getElementById('psAuthVal');
-    authVal.textContent = r.authority.isHoneypot
-      ? 'HONEYPOT'
-      : r.authority.mintAuthority || r.authority.freezeAuthority
-        ? (r.isKnownRegulatedRwa ? 'Issuer-Managed' : 'Active Authority')
-        : 'Revoked (Safe)';
-    authVal.className = `mono ${statusClass(r.authority.status)}`;
-    document.getElementById('psAuthPlain').textContent = r.authority.plain;
+    const flagTxt = r.flagsCount === 1 ? '1 flag' : `${r.flagsCount} flags`;
+    const scoreTone = r.gtScore == null ? '' : r.gtScore >= 70 ? '' : r.gtScore >= 50 ? 'warn' : 'neg';
+    if (badge) {
+      badge.textContent = `GT ${r.gtScore ?? '—'} · ${flagTxt}`;
+      badge.className = `bk-gt-badge mono ${scoreTone}`;
+    }
 
-    const holdVal = document.getElementById('psHoldersVal');
-    holdVal.textContent = r.holders.top10Pct != null
-      ? `Top 10: ${r.holders.top10Pct.toFixed(1)}%${r.holders.count ? ` · ${r.holders.count.toLocaleString('en-US')} holders` : ''}`
-      : '—';
-    holdVal.className = `mono ${statusClass(r.holders.status)}`;
-    document.getElementById('psHoldersPlain').textContent = r.holders.plain;
+    // Card 1: PRICE, LAST 7 DAYS
+    render7dSparklineSvg(r.sparkline7d);
+    const dec = r.priceUsd && r.priceUsd < 1 ? 5 : 2;
+    document.getElementById('psLow7d').textContent = r.sparkline7d ? `Low ${fmtUsd(r.sparkline7d.low, dec)}` : 'Low —';
+    document.getElementById('psHigh7d').textContent = r.sparkline7d ? `High ${fmtUsd(r.sparkline7d.high, dec)}` : 'High —';
+    const chg7El = document.getElementById('psChg7d');
+    if (r.sparkline7d) {
+      const c7 = r.sparkline7d.change7dPct;
+      chg7El.textContent = `${c7 >= 0 ? '+' : ''}${c7.toFixed(2)}% over 7 days`;
+      chg7El.className = c7 >= 0 ? 'pos' : 'neg';
+    } else {
+      chg7El.textContent = '—';
+      chg7El.className = 'muted';
+    }
 
-    document.getElementById('psPressureRatio').textContent = `${r.sellPressure.buyPct}% Buy · ${r.sellPressure.sellPct}% Sell`;
+    // Card 2: SAFETY CHECKS
+    const gtPill = document.getElementById('psGtScorePill');
+    gtPill.textContent = r.gtScore != null ? `${r.gtScore} / 100` : 'n/a';
+    gtPill.className = `bk-gt-pill mono ${scoreTone}`;
+
+    const mintEl = document.getElementById('psMintAuth');
+    mintEl.textContent = r.authority.mintAuthLabel;
+    mintEl.className = `mono ${r.authority.mintAuthority ? (r.isKnownRegulatedRwa ? 'muted' : 'warn') : 'pos'}`;
+
+    const freezeEl = document.getElementById('psFreezeAuth');
+    freezeEl.textContent = r.authority.freezeAuthLabel;
+    freezeEl.className = `mono ${r.authority.freezeAuthority ? (r.isKnownRegulatedRwa ? 'muted' : 'warn') : 'pos'}`;
+
+    const top10El = document.getElementById('psTop10');
+    top10El.textContent = r.holders.top10Pct != null ? `${r.holders.top10Pct.toFixed(1)}%` : 'n/a';
+    top10El.className = `mono ${r.holders.top10Pct != null && r.holders.top10Pct >= 50 ? 'neg' : 'pos'}`;
+
+    document.getElementById('psHoldersCount').textContent = fmtCompactCount(r.holders.count);
+    const hpEl = document.getElementById('psHoneypot');
+    hpEl.textContent = r.authority.honeypotLabel;
+    hpEl.className = `mono ${r.authority.isHoneypot ? 'neg' : 'muted'}`;
+
+    // Card 3: RECENT TRADES & SELL PRESSURE
+    document.getElementById('psBuyPct').textContent = `${r.sellPressure.buyPct}%`;
+    document.getElementById('psSellPct').textContent = `${r.sellPressure.sellPct}%`;
+    document.getElementById('psBuySellCount').textContent = `${r.sellPressure.buyCount} / ${r.sellPressure.sellCount}`;
+    document.getElementById('psBuyVol').textContent = fmtCompactUsd(r.sellPressure.buyVolUsd);
+    document.getElementById('psSellVol').textContent = fmtCompactUsd(r.sellPressure.sellVolUsd);
+    document.getElementById('psPoolAge').textContent = r.poolAge.label;
     document.getElementById('psBuyBar').style.width = `${r.sellPressure.buyPct}%`;
     document.getElementById('psSellBar').style.width = `${r.sellPressure.sellPct}%`;
-    document.getElementById('psPressurePlain').textContent = r.sellPressure.plain;
+
+    // Card 4: MARKET & LINKS
+    document.getElementById('psLiquidityVal').textContent = fmtCompactUsd(r.liquidity.totalTopPoolsUsd);
+    document.getElementById('psVol24h').textContent = fmtCompactUsd(r.liquidity.volume24hUsd);
+    document.getElementById('psIssuerNote').textContent = r.issuerNote;
+    document.getElementById('psShortMint').textContent = `${r.mint.slice(0, 4)}...${r.mint.slice(-4)}`;
+    document.getElementById('psGeckoLink').href = r.geckoTerminalUrl;
+    const cgLink = document.getElementById('psCgLink');
+    if (r.coingeckoUrl) {
+      cgLink.href = r.coingeckoUrl;
+      cgLink.hidden = false;
+    } else {
+      cgLink.hidden = true;
+    }
 
     const jupLink = document.getElementById('directJupLink');
     if (jupLink) {
@@ -1375,7 +1456,7 @@ async function runPreSwapCheck(mint, isCurrentAsset = false) {
     }
     if (badge) {
       badge.textContent = 'CHECK FAILED';
-      badge.className = 'tag-pill neg';
+      badge.className = 'bk-gt-badge mono neg';
     }
   }
 }

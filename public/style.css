@@ -1057,6 +1057,261 @@ a {
   transition: width 0.2s ease;
 }
 
+/* CoinGecko Builder Kit 4-Card Token Inspector */
+.bk-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bk-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.bk-search-group {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  max-width: 480px;
+}
+
+.bk-token-container {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bk-col-labels,
+.bk-summary-row {
+  display: grid;
+  grid-template-columns: 2.2fr 1fr 0.8fr 1fr 1.1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.bk-col-labels {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  letter-spacing: 0.08em;
+}
+
+.bk-summary-row {
+  padding: 4px 0 8px;
+}
+
+.bk-token-cell {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.bk-token-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+}
+
+.bk-token-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bk-cat-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(139, 92, 246, 0.38);
+  color: #c4b5fd;
+}
+
+.bk-price-val {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.bk-gt-badge,
+.bk-gt-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.42);
+  color: var(--pos);
+}
+
+.bk-gt-badge.warn,
+.bk-gt-pill.warn {
+  background: rgba(234, 179, 8, 0.12);
+  border-color: rgba(234, 179, 8, 0.45);
+  color: var(--warn);
+}
+
+.bk-gt-badge.neg,
+.bk-gt-pill.neg {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: var(--neg);
+}
+
+.bk-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.bk-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bk-spark-host {
+  min-height: 92px;
+  display: flex;
+  align-items: center;
+}
+
+.bk-spark-host svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.bk-spark-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.bk-kv-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bk-kv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.bk-kv-row dt {
+  color: var(--text-secondary);
+}
+
+.bk-kv-row dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+
+.bk-issuer-note {
+  margin: 4px 0 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  flex: 1;
+}
+
+.bk-ext-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bk-bottom-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+}
+
+.bk-share-mini {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.bk-thumb-mini {
+  width: 112px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bk-thumb-mini:hover {
+  border-color: var(--c-mint);
+}
+
+.bk-thumb-mini img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.bk-bottom-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.num {
+  text-align: right;
+}
+
+@media (max-width: 1020px) {
+  .bk-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .bk-cards-grid {
+    grid-template-columns: 1fr;
+  }
+  .bk-col-labels {
+    display: none;
+  }
+  .bk-summary-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 .tech-details {
   margin-top: 14px;
   padding-top: 10px;
