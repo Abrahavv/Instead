@@ -1299,7 +1299,17 @@ async function runPreSwapCheck(mint, isCurrentAsset = false) {
 
   try {
     const res = await fetch(`/api/token-check?mint=${encodeURIComponent(clean)}`);
-    const r = await res.json();
+    const rawText = await res.text();
+    let r;
+    try {
+      r = JSON.parse(rawText);
+    } catch {
+      throw new Error(
+        res.status === 404
+          ? 'Route /api/token-check not loaded yet — restart node server.mjs (Ctrl+C, then node server.mjs)'
+          : `Server returned HTTP ${res.status}`
+      );
+    }
     if (seq !== preswapSeq) return;
     if (!res.ok) throw new Error(r.error || `HTTP ${res.status}`);
 
