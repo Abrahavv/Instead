@@ -190,6 +190,7 @@
           </div>
           <div class="big-num mono" id="colSolanaValue">--</div>
           <p class="card-sub mono" id="colSolanaReturn">--</p>
+          <div class="savings-callout mono" id="colSolanaSavings">--</div>
           <dl class="metric-list">
             <div class="metric-row">
               <dt>Can start with $5 on Saturday?</dt>
@@ -288,69 +289,91 @@
         </div>
       </section>
 
-      <!-- Action Studio: Beginner-friendly Free Test Receipt + Real Swap + Share Link -->
-      <section class="panel" id="solana-action-studio" aria-label="Action Studio">
+      <!-- Step-by-Step Beginner Guide: How to Own This on Solana -->
+      <section class="panel" id="solana-action-studio" aria-label="Step-by-Step Guide to Own on Solana">
         <div class="panel-head">
           <div>
-            <span class="eyebrow accent-mint">TAKE ACTION IN 1 CLICK</span>
-            <h2 class="panel-title">Try It Free ($0) or Buy Real Assets on Solana</h2>
+            <span class="eyebrow accent-mint">BEGINNER GUIDE · NO EXPERIENCE NEEDED</span>
+            <h2 class="panel-title">How to Own This on Solana in 3 Easy Steps</h2>
           </div>
-          <div class="mode-toggle" role="tablist">
-            <button class="mode-btn active" data-exec-tab="devnet" type="button">Free Test Receipt ($0)</button>
-            <button class="mode-btn" data-exec-tab="mainnet" type="button">Buy Now (Jupiter)</button>
-            <button class="mode-btn" data-exec-tab="blink" type="button">Share Interactive Link</button>
-          </div>
+          <span class="pill mono accent-mint">24/7 · FROM $1 · &lt;1 SECOND</span>
         </div>
 
-        <div id="tabDevnet" class="exec-tab-panel">
-          <p class="panel-desc">
-            New to crypto? Test how Solana works with <strong>$0 real money</strong>: save a permanent, verifiable receipt of this comparison on Solana's free test network (Devnet).
-          </p>
-          <div class="action-row-split">
-            <button class="btn btn-mint" id="signMemoBtn" type="button">Save Free Test Receipt</button>
-            <button class="btn" id="airdropDevnetBtn" type="button" title="Get free test tokens to try signing">Get Free Test Fee (+Devnet SOL)</button>
+        <div class="tutorial-grid">
+          <!-- Step 1: Connect Wallet -->
+          <div class="step-card" id="stepCard1">
+            <div class="step-head">
+              <span class="step-num mono" id="stepBadge1">STEP 1</span>
+              <span class="step-status mono tiny muted" id="stepStatus1">NOT CONNECTED</span>
+            </div>
+            <h3 class="step-title">Connect a Free Solana Wallet</h3>
+            <p class="step-desc">
+              Think of a Solana wallet (like <strong>Phantom</strong> or <strong>Solflare</strong>) as your personal digital vault. No bank paperwork, no waiting days for approval.
+            </p>
+            <button class="btn btn-primary btn-full" id="stepConnectBtn" type="button">Connect Wallet (30s)</button>
           </div>
-          <div class="tx-result mono" id="txResultBox" hidden></div>
-          <details class="tech-details">
-            <summary class="mono tiny muted">Technical Proof Details (SHA-256 &amp; Solana Memo for judges)</summary>
-            <div class="code-grid" style="margin-top:10px">
-              <div class="code-box">
-                <div class="code-label">SOLANA MEMO PAYLOAD</div>
-                <div class="code-val mono" id="memoPayloadBox">—</div>
-              </div>
-              <div class="code-box">
-                <div class="code-label">CANONICAL SHA-256 DIGEST</div>
-                <div class="code-val mono tiny" id="fullHashBox">—</div>
+
+          <!-- Step 2: Practice Free ($0) or Buy for Real -->
+          <div class="step-card step-card-focus" id="stepCard2">
+            <div class="step-head">
+              <span class="step-num mono accent-mint" id="stepBadge2">STEP 2</span>
+              <span class="step-status mono tiny accent-mint">CHOOSE YOUR PATH</span>
+            </div>
+            <h3 class="step-title">Try Free ($0) or Buy with Digital Dollars</h3>
+            <p class="step-desc">
+              <strong>Just curious?</strong> Practice for free ($0 real money) by saving a test receipt. <strong>Ready to own it?</strong> Swap digital dollars (USDC) directly into <strong id="stepAssetName">GLDx</strong>.
+            </p>
+            <div class="step-sub-actions">
+              <button class="btn btn-mint" id="executeSwapBtn" type="button">Buy Now in Wallet (USDC → GLDx)</button>
+              <button class="btn" id="fetchQuoteBtn" type="button">Preview Live Rate</button>
+              <a class="btn" id="directJupLink" href="https://jup.ag" target="_blank" rel="noopener noreferrer">Buy on Jupiter ↗</a>
+            </div>
+            <div class="step-free-row">
+              <span class="mono tiny muted">OR PRACTICE WITH $0 REAL MONEY:</span>
+              <div class="action-row-split" style="margin-top:6px">
+                <button class="btn btn-xs" id="signMemoBtn" type="button">Save Free Test Receipt (Devnet)</button>
+                <button class="btn btn-xs" id="airdropDevnetBtn" type="button" title="Get free test fee">+ Free Test Fee</button>
               </div>
             </div>
-          </details>
+            <div class="quote-result" id="jupiterQuoteBox" hidden></div>
+            <div class="tx-result mono" id="txResultBox" hidden></div>
+          </div>
+
+          <!-- Step 3: Share & Compare -->
+          <div class="step-card" id="stepCard3">
+            <div class="step-head">
+              <span class="step-num mono accent-sky">STEP 3</span>
+              <span class="step-status mono tiny muted">SHARE &amp; CHALLENGE</span>
+            </div>
+            <h3 class="step-title">Share Your Result on X or as a Blink</h3>
+            <p class="step-desc">
+              Post your custom comparison card (with live CoinGecko chart &amp; savings) on X, or copy an interactive <strong>Solana Blink</strong> link so friends can test it in 1 click.
+            </p>
+            <div class="step-sub-actions">
+              <button class="btn btn-primary" id="stepShareXBtn" type="button">Share Card on X</button>
+              <button class="btn" id="copyBlinkPanelBtn" type="button">Copy Interactive Blink</button>
+              <a class="btn" id="openDialToLink" href="https://dial.to" target="_blank" rel="noopener noreferrer">Preview Blink on dial.to ↗</a>
+            </div>
+            <div class="code-box" style="margin-top:10px;margin-bottom:0">
+              <div class="code-label">BLINK LINK</div>
+              <div class="code-val mono tiny" id="blinkUrlBox">—</div>
+            </div>
+          </div>
         </div>
 
-        <div id="tabMainnet" class="exec-tab-panel" hidden>
-          <p class="panel-desc">
-            Ready to own this asset for real? Buy directly in 1 click using <strong>USDC</strong> in your connected Solana wallet (routed via Jupiter Mainnet), or open Jupiter directly.
-          </p>
-          <div class="action-row-split">
-            <button class="btn btn-mint" id="executeSwapBtn" type="button">Buy Now in Wallet (USDC → Asset)</button>
-            <button class="btn" id="fetchQuoteBtn" type="button">Check Live Swap Rate</button>
-            <a class="btn" id="directJupLink" href="https://jup.ag" target="_blank" rel="noopener noreferrer">Open on Jupiter ↗</a>
+        <details class="tech-details">
+          <summary class="mono tiny muted">Technical Proof Details (SHA-256 Digest &amp; Solana Memo Payload for Judges)</summary>
+          <div class="code-grid" style="margin-top:10px">
+            <div class="code-box">
+              <div class="code-label">SOLANA MEMO PAYLOAD</div>
+              <div class="code-val mono" id="memoPayloadBox">—</div>
+            </div>
+            <div class="code-box">
+              <div class="code-label">CANONICAL SHA-256 DIGEST</div>
+              <div class="code-val mono tiny" id="fullHashBox">—</div>
+            </div>
           </div>
-          <div class="quote-result" id="jupiterQuoteBox" hidden></div>
-        </div>
-
-        <div id="tabBlink" class="exec-tab-panel" hidden>
-          <p class="panel-desc">
-            Share this exact comparison as an interactive card (<strong>Solana Blink</strong>). Friends on X or <code>dial.to</code> can see your live numbers and test it in 1 click.
-          </p>
-          <div class="code-box">
-            <div class="code-label">INTERACTIVE BLINK LINK (DIAL.TO)</div>
-            <div class="code-val mono tiny" id="blinkUrlBox">—</div>
-          </div>
-          <div class="action-row-split">
-            <button class="btn btn-mint" id="copyBlinkPanelBtn" type="button">Copy Interactive Link</button>
-            <a class="btn" id="openDialToLink" href="https://dial.to" target="_blank" rel="noopener noreferrer">Preview Live on dial.to ↗</a>
-          </div>
-        </div>
+        </details>
       </section>
     </main>
 

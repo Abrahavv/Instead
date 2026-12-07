@@ -385,14 +385,26 @@ function renderComparison(d) {
 
   // Column 2: Solana RWA
   const ret = d.solanaColumn.returnPct;
+  const gainUsd = d.solanaColumn.netGainUsd;
+  const savingsVsBroker = Math.max(0, Number((d.solanaColumn.projectedValueUsd - d.tradfiColumn.netProjectedValueUsd).toFixed(2)));
   document.getElementById('colSolanaBadge').textContent = `${d.asset.symbol} · ${d.asset.issuer}`;
   document.getElementById('colSolanaValue').textContent = fmtUsd(
     d.solanaColumn.projectedValueUsd,
     d.solanaColumn.projectedValueUsd >= 10000 ? 0 : 2
   );
   const retEl = document.getElementById('colSolanaReturn');
-  retEl.textContent = `${ret >= 0 ? '+' : ''}${ret.toFixed(2)}% (${ret >= 0 ? '+' : ''}${fmtUsd(d.solanaColumn.netGainUsd)}) · ${d.solanaColumn.unitsAccumulated} ${d.asset.symbol}`;
-  retEl.className = `card-sub mono ${ret >= 0 ? 'pos' : 'neg'}`;
+  retEl.textContent =
+    gainUsd >= 0
+      ? `Profit: +${fmtUsd(gainUsd)} (+${ret.toFixed(1)}%) · ${d.solanaColumn.unitsAccumulated} ${d.asset.symbol}`
+      : `Value kept: ${fmtUsd(d.solanaColumn.projectedValueUsd)} (${ret.toFixed(1)}% vs $0 spent) · ${d.solanaColumn.unitsAccumulated} ${d.asset.symbol}`;
+  retEl.className = `card-sub mono ${gainUsd >= 0 ? 'pos' : 'warn'}`;
+
+  const savEl = document.getElementById('colSolanaSavings');
+  if (savEl) {
+    savEl.textContent = `✓ YOU SAVE +${fmtUsd(savingsVsBroker)} ON SOLANA VS. TRADITIONAL BROKER`;
+  }
+  const stepAssetEl = document.getElementById('stepAssetName');
+  if (stepAssetEl) stepAssetEl.textContent = d.asset.symbol;
 
   const spBps = d.asset.spreadBps;
   const spEl = document.getElementById('colSolanaSpread');
@@ -470,6 +482,9 @@ async function runComparison() {
 function updateWalletUi() {
   const btn = document.getElementById('connectWalletBtn');
   const box = document.getElementById('walletConnectedBox');
+  const stepCard1 = document.getElementById('stepCard1');
+  const stepStatus1 = document.getElementById('stepStatus1');
+  const stepConnectBtn = document.getElementById('stepConnectBtn');
   if (state.wallet) {
     btn.hidden = true;
     box.hidden = false;
@@ -482,9 +497,21 @@ function updateWalletUi() {
     } else {
       iconEl.hidden = true;
     }
+    if (stepCard1) stepCard1.classList.add('step-done');
+    if (stepStatus1) {
+      stepStatus1.textContent = `✓ ${state.wallet.name.toUpperCase()} READY`;
+      stepStatus1.className = 'step-status mono tiny pos';
+    }
+    if (stepConnectBtn) stepConnectBtn.textContent = `Connected (${state.wallet.pubkey.slice(0, 4)}...${state.wallet.pubkey.slice(-4)})`;
   } else {
     btn.hidden = false;
     box.hidden = true;
+    if (stepCard1) stepCard1.classList.remove('step-done');
+    if (stepStatus1) {
+      stepStatus1.textContent = 'NOT CONNECTED';
+      stepStatus1.className = 'step-status mono tiny muted';
+    }
+    if (stepConnectBtn) stepConnectBtn.textContent = 'Connect Wallet (30s)';
   }
 }
 
@@ -889,7 +916,9 @@ async function copyBlink() {
 document.getElementById('btn-copy-blink').addEventListener('click', copyBlink);
 document.getElementById('copyBlinkPanelBtn').addEventListener('click', copyBlink);
 document.getElementById('btn-share-x').addEventListener('click', openShareModal);
+document.getElementById('stepShareXBtn')?.addEventListener('click', openShareModal);
 document.getElementById('connectWalletBtn').addEventListener('click', openWalletModal);
+document.getElementById('stepConnectBtn')?.addEventListener('click', openWalletModal);
 document.getElementById('disconnectWalletBtn').addEventListener('click', disconnectWallet);
 document.getElementById('walletAddrBtn').addEventListener('click', async () => {
   if (!state.wallet) return;
