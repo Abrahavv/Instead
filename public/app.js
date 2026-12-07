@@ -421,12 +421,12 @@ function renderComparison(d) {
   state.asset = d.asset.id;
   document.getElementById('app-main').classList.remove('is-loading');
 
-  document.getElementById('cgStatusDot').className = 'status-dot';
-  document.getElementById('cgStatusText').textContent =
-    d.dataSource.plan === 'analyst-pro'
-      ? `COINGECKO ANALYST LIVE${d.dataSource.cached ? ` (${d.dataSource.cacheAgeSec}S CACHE)` : ''}`
-      : 'COINGECKO API LIVE';
-  document.getElementById('updated-at').textContent = `AS OF ${new Date(d.asOfTs).toLocaleTimeString()}`;
+  const cgDot = document.getElementById('cgStatusDot');
+  const cgTxt = document.getElementById('cgStatusText');
+  if (cgDot) cgDot.className = 'status-dot';
+  if (cgTxt) cgTxt.textContent = 'LIVE';
+  const updEl = document.getElementById('updated-at');
+  if (updEl) updEl.textContent = `AS OF ${new Date(d.asOfTs).toLocaleTimeString()}`;
 
   const cardUrl = buildCardUrl();
   document.getElementById('btn-open-svg').href = cardUrl;
