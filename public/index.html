@@ -435,10 +435,6 @@
                   <dt>24h volume</dt>
                   <dd class="mono" id="psVol24h">--</dd>
                 </div>
-                <div class="bk-kv-row">
-                  <dt>Your balance</dt>
-                  <dd class="mono accent-mint" id="psUserBalance">Connect wallet</dd>
-                </div>
               </dl>
               <p class="bk-issuer-note" id="psIssuerNote">--</p>
               <div class="bk-ext-links mono tiny">
@@ -489,6 +485,47 @@
             </div>
           </div>
         </details>
+      </section>
+      <!-- Dedicated Section: My Solana RWA Portfolio -->
+      <section class="panel portfolio-panel" id="portfolio-section" aria-label="My Solana RWA Portfolio">
+        <div class="panel-head" style="margin-bottom:10px">
+          <div>
+            <span class="eyebrow accent-mint" style="margin-bottom:3px">MY SOLANA RWA PORTFOLIO · LIVE ONCHAIN</span>
+            <h2 class="panel-title">Your Holdings Across Gold, Top Stocks &amp; Bitcoin</h2>
+          </div>
+          <div class="portfolio-head-right" id="portfolioSummaryPills" hidden>
+            <span class="pill mono accent-mint" id="pfTotalUsd">Total: $0.00</span>
+            <span class="pill mono" id="pfUsdcBal">USDC: $0.00</span>
+            <span class="pill mono muted" id="pfSolBal">SOL: 0.000</span>
+            <button class="btn btn-xs" id="pfRefreshBtn" type="button">Refresh ↻</button>
+          </div>
+        </div>
+
+        <div class="portfolio-empty" id="portfolioDisconnected">
+          <div>
+            <strong style="display:block;font-size:13.5px;margin-bottom:3px">See what you already own on Solana</strong>
+            <span class="tiny muted">Connect Phantom, Solflare, or Backpack to view your live balances of GLDx, NVDAx, AAPLx, GOOGLx, and cbBTC — priced live by CoinGecko API.</span>
+          </div>
+          <button class="btn btn-primary" id="pfConnectBtn" type="button">Connect Wallet</button>
+        </div>
+
+        <div class="portfolio-table-wrap" id="portfolioConnected" hidden>
+          <table class="portfolio-table">
+            <thead>
+              <tr>
+                <th>ASSET</th>
+                <th class="num">PRICE</th>
+                <th class="num">24H</th>
+                <th class="num">YOUR BALANCE</th>
+                <th class="num">VALUE (USD)</th>
+                <th class="num">ACTION</th>
+              </tr>
+            </thead>
+            <tbody id="portfolioBody">
+              <tr><td colspan="6" class="mono muted tiny" style="padding:14px;text-align:center">Loading Solana balances...</td></tr>
+            </tbody>
+          </table>
+        </div>
       </section>
     </main>
 

@@ -436,6 +436,7 @@ function renderComparison(d) {
   runPreSwapCheck(d.asset.mint);
 
   renderAssetPills(d.assetsOverview);
+  renderPortfolioSection();
   updateBuyScopeUi();
 
   const warnEl = document.getElementById('honestyBanner');
@@ -572,35 +573,76 @@ async function runComparison() {
   }
 }
 
-function updateDisplayedUserBalance() {
-  const el = document.getElementById('psUserBalance');
-  if (!el) return;
+function renderPortfolioSection() {
+  const discEl = document.getElementById('portfolioDisconnected');
+  const connEl = document.getElementById('portfolioConnected');
+  const pillsEl = document.getElementById('portfolioSummaryPills');
+  const bodyEl = document.getElementById('portfolioBody');
+  if (!discEl || !connEl || !bodyEl) return;
+
   if (!state.wallet) {
-    el.textContent = 'Connect wallet';
-    el.className = 'mono muted tiny';
+    discEl.hidden = false;
+    connEl.hidden = true;
+    if (pillsEl) pillsEl.hidden = true;
     return;
   }
-  const rep = state.lastCheckedReport;
-  if (!state.walletBalances || !rep) {
-    el.textContent = 'Loading...';
-    el.className = 'mono muted tiny';
+
+  discEl.hidden = true;
+  connEl.hidden = false;
+  if (pillsEl) pillsEl.hidden = false;
+
+  const assets = state.data?.assetsOverview || [];
+  const wb = state.walletBalances;
+  if (!wb) {
+    bodyEl.innerHTML = '<tr><td colspan="6" class="mono muted tiny" style="padding:14px;text-align:center">Fetching live SPL &amp; Token-2022 balances from Solana Mainnet...</td></tr>';
     return;
   }
-  const qty = Number(state.walletBalances.balances?.[rep.mint] || 0);
-  const usdVal = rep.priceUsd ? qty * rep.priceUsd : 0;
-  el.textContent = qty > 0
-    ? `${qty < 1 ? qty.toFixed(5) : qty.toFixed(3)} ${rep.symbol} (${fmtUsd(usdVal)})`
-    : `0 ${rep.symbol}`;
-  el.className = `mono ${qty > 0 ? 'accent-mint' : 'muted'}`;
+
+  let totalRwaUsd = 0;
+  const rowsHtml = assets
+    .map((a) => {
+      const qty = Number(wb.balances?.[a.mint] || 0);
+      const px = Number(a.dexPriceUsd || a.spotPriceUsd || 0);
+      const valUsd = qty * px;
+      totalRwaUsd += valUsd;
+      const chg = Number(a.change24hPct || 0);
+      const chgCls = chg >= 0 ? 'pos' : 'neg';
+      return `
+      <tr>
+        <td>
+          <div class="pf-asset-cell">
+            <img class="asset-icon" src="${escHtml(a.imageUrl)}" alt="${escHtml(a.symbol)}" style="border-color:${escHtml(a.color || '#2c323e')}" loading="lazy" />
+            <div>
+              <strong class="mono">${escHtml(a.symbol)}</strong>
+              <div class="muted tiny">${escHtml(a.name)}</div>
+            </div>
+          </div>
+        </td>
+        <td class="num mono">${fmtUsd(px, px < 1 ? 5 : 2)}</td>
+        <td class="num mono ${chgCls}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</td>
+        <td class="num mono ${qty > 0 ? 'accent-mint' : 'muted'}">${qty > 0 ? (qty < 1 ? qty.toFixed(5) : qty.toFixed(3)) : '0'} ${escHtml(a.symbol)}</td>
+        <td class="num mono"><strong>${fmtUsd(valUsd)}</strong></td>
+        <td class="num">
+          <a class="btn btn-xs" href="https://jup.ag/swap/USDC-${encodeURIComponent(a.mint)}" target="_blank" rel="noopener noreferrer">Buy ↗</a>
+        </td>
+      </tr>`;
+    })
+    .join('');
+
+  bodyEl.innerHTML = rowsHtml;
+  document.getElementById('pfTotalUsd').textContent = `RWA Total: ${fmtUsd(totalRwaUsd)}`;
+  document.getElementById('pfUsdcBal').textContent = `USDC: ${fmtUsd(wb.usdcBalance || 0)}`;
+  document.getElementById('pfSolBal').textContent = `SOL: ${Number(wb.solBalance || 0).toFixed(3)}`;
 }
 
 async function fetchConnectedWalletBalances(extraMint = '') {
   if (!state.wallet?.pubkey) {
     state.walletBalances = null;
-    updateDisplayedUserBalance();
+    renderPortfolioSection();
     if (state.data?.assetsOverview) renderAssetPills(state.data.assetsOverview);
     return;
   }
+  renderPortfolioSection();
   try {
     const qs = new URLSearchParams({ wallet: state.wallet.pubkey });
     if (extraMint) qs.set('mint', extraMint);
@@ -608,7 +650,7 @@ async function fetchConnectedWalletBalances(extraMint = '') {
     if (!res.ok) return;
     const json = await res.json();
     state.walletBalances = json;
-    updateDisplayedUserBalance();
+    renderPortfolioSection();
     if (state.data?.assetsOverview) renderAssetPills(state.data.assetsOverview);
   } catch {}
 }
@@ -647,7 +689,7 @@ function updateWalletUi() {
       stepper1.querySelector('.stepper-dot').textContent = '1';
     }
     if (freeBtn) freeBtn.textContent = 'Connect Free Wallet to Try ($0)';
-    updateDisplayedUserBalance();
+    renderPortfolioSection();
     if (state.data?.assetsOverview) renderAssetPills(state.data.assetsOverview);
   }
   updateBuyScopeUi();
@@ -1479,10 +1521,6 @@ async function runPreSwapCheck(mint, isCurrentAsset = false) {
     state.lastCheckedReport = r;
     document.getElementById('psLiquidityVal').textContent = fmtCompactUsd(r.liquidity.totalTopPoolsUsd);
     document.getElementById('psVol24h').textContent = fmtCompactUsd(r.liquidity.volume24hUsd);
-    updateDisplayedUserBalance();
-    if (state.wallet && state.walletBalances?.balances?.[r.mint] === undefined) {
-      fetchConnectedWalletBalances(r.mint);
-    }
     document.getElementById('psIssuerNote').textContent = r.issuerNote;
     document.getElementById('psShortMint').textContent = `${r.mint.slice(0, 4)}...${r.mint.slice(-4)}`;
     document.getElementById('psGeckoLink').href = r.geckoTerminalUrl;
@@ -1533,6 +1571,8 @@ document.getElementById('btn-share-x').addEventListener('click', openShareModal)
 document.getElementById('stepShareXBtn')?.addEventListener('click', openShareModal);
 document.getElementById('thumbPreviewBtn')?.addEventListener('click', openShareModal);
 document.getElementById('connectWalletBtn').addEventListener('click', openWalletModal);
+document.getElementById('pfConnectBtn')?.addEventListener('click', openWalletModal);
+document.getElementById('pfRefreshBtn')?.addEventListener('click', () => fetchConnectedWalletBalances());
 document.getElementById('disconnectWalletBtn').addEventListener('click', disconnectWallet);
 document.getElementById('walletAddrBtn').addEventListener('click', async () => {
   if (!state.wallet) return;
