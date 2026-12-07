@@ -1,0 +1,242 @@
+import { evaluateComparison } from '../../lib/compareEngine.mjs';
+import { MEMO_PROGRAM_ID } from '../../lib/catalog.mjs';
+
+const DEVNET_RPC = process.env.SOLANA_DEVNET_RPC_URL || 'https://api.devnet.solana.com';
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+const ACTIONS_CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS',
+  'Access-Control-Allow-Headers':
+    'Content-Type, Authorization, Content-Encoding, Accept-Encoding, X-Accept-Action-Version, X-Accept-Blockchain-Ids',
+  'X-Action-Version': '2.1.3',
+  'X-Blockchain-Ids': 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1'
+};
+
+function setActionHeaders(res) {
+  for (const [k, v] of Object.entries(ACTIONS_CORS_HEADERS)) {
+    res.setHeader(k, v);
+  }
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+}
+
+function decodeBase58(str) {
+  if (typeof str !== 'string' || !str.length) throw new Error('Invalid base58 string');
+  let num = 0n;
+  for (const ch of str) {
+    const idx = BASE58_ALPHABET.indexOf(ch);
+    if (idx < 0) throw new Error('Invalid base58 character');
+    num = num * 58n + BigInt(idx);
+  }
+  const bytes = [];
+  while (num > 0n) {
+    bytes.push(Number(num & 0xffn));
+    num >>= 8n;
+  }
+  bytes.reverse();
+  let leadingZeros = 0;
+  for (const ch of str) {
+    if (ch === '1') leadingZeros++;
+    else break;
+  }
+  return Buffer.concat([Buffer.alloc(leadingZeros, 0), Buffer.from(bytes)]);
+}
+
+function encodeCompactU16(len) {
+  const out = [];
+  let rem = len;
+  while (true) {
+    let elem = rem & 0x7f;
+    rem >>= 7;
+    if (rem === 0) {
+      out.push(elem);
+      break;
+    }
+    out.push(elem | 0x80);
+  }
+  return Buffer.from(out);
+}
+
+function buildUnsignedMemoTransactionBase64(payerBase58, recentBlockhashBase58, memoText) {
+  const payerKey = decodeBase58(payerBase58);
+  const memoProgramKey = decodeBase58(MEMO_PROGRAM_ID);
+  const blockhashBytes = decodeBase58(recentBlockhashBase58);
+  if (payerKey.length !== 32) throw new Error('Invalid Solana account public key');
+  if (blockhashBytes.length !== 32) throw new Error('Invalid recent blockhash');
+
+  const memoBytes = Buffer.from(memoText, 'utf8');
+  const message = Buffer.concat([
+    Buffer.from([1, 0, 1]), // header: 1 signer, 0 ro-signed, 1 ro-unsigned (Memo program)
+    encodeCompactU16(2), // 2 account keys
+    payerKey,
+    memoProgramKey,
+    blockhashBytes,
+    encodeCompactU16(1), // 1 instruction
+    Buffer.from([1]), // programIdIndex = 1 (Memo program)
+    encodeCompactU16(1), // 1 account index
+    Buffer.from([0]), // account[0] = payer
+    encodeCompactU16(memoBytes.length),
+    memoBytes
+  ]);
+
+  const tx = Buffer.concat([
+    encodeCompactU16(1), // 1 signature slot
+    Buffer.alloc(64, 0), // empty signature placeholder
+    message
+  ]);
+
+  return tx.toString('base64');
+}
+
+async function fetchLatestDevnetBlockhash() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(DEVNET_RPC, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'getLatestBlockhash',
+        params: [{ commitment: 'confirmed' }]
+      }),
+      signal: controller.signal
+    });
+    const json = await res.json();
+    const bh = json?.result?.value?.blockhash;
+    if (!bh) throw new Error('Could not fetch Solana Devnet blockhash');
+    return bh;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readJsonBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const raw = Buffer.concat(chunks).toString('utf8');
+  return raw ? JSON.parse(raw) : {};
+}
+
+export default async function handler(req, res) {
+  setActionHeaders(res);
+
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 200;
+    res.end();
+    return;
+  }
+
+  const proto = req.headers['x-forwarded-proto'] || 'http';
+  const host = req.headers.host || 'localhost:3000';
+  const origin = `${proto}://${host}`;
+  const url = new URL(req.url || '/', origin);
+  const q = url.searchParams;
+
+  const params = {
+    profileId: q.get('profile') || 'gear',
+    itemId: q.get('item') || '',
+    amountUsd: q.get('amount') ?? 249,
+    frequencyId: q.get('freq') || '',
+    assetId: q.get('asset') || 'GLDx',
+    horizonId: q.get('horizon') || '1y'
+  };
+
+  if (req.method === 'GET') {
+    try {
+      const result = await evaluateComparison(params);
+      const cardQuery = new URLSearchParams({
+        profile: result.input.profileId,
+        item: result.input.itemId,
+        amount: String(result.input.amountUsd),
+        freq: result.input.frequency,
+        asset: result.asset.id,
+        horizon: result.input.horizon
+      });
+
+      const payload = {
+        type: 'action',
+        icon: `${origin}/api/card.svg?${cardQuery}`,
+        title: `Instead: $${result.input.amountUsd.toLocaleString('en-US')} ${result.input.itemLabel} vs. ${result.asset.symbol}`,
+        description: `${result.headline} Data powered by CoinGecko API. Sign a Devnet Memo Savings Receipt to lock in this comparison on Solana.`,
+        label: `Seal $${result.input.amountUsd} Receipt`,
+        links: {
+          actions: [
+            {
+              label: '$5 Coffee → GLDx',
+              href: `${origin}/api/actions/instead?profile=micro&item=coffee&amount=5&freq=daily&asset=GLDx&horizon=1y`
+            },
+            {
+              label: '$249 AirPods → AAPLx',
+              href: `${origin}/api/actions/instead?profile=gear&item=airpods&amount=249&freq=once&asset=AAPLx&horizon=1y`
+            },
+            {
+              label: '$250K Lambo → NVDAx',
+              href: `${origin}/api/actions/instead?profile=lambo&item=lambo&amount=250000&freq=once&asset=NVDAx&horizon=3y`
+            },
+            {
+              label: 'Seal Custom USD',
+              href: `${origin}/api/actions/instead?profile=gear&amount={amount}&freq=once&asset=${encodeURIComponent(result.asset.id)}&horizon=${encodeURIComponent(result.input.horizon)}`,
+              parameters: [
+                {
+                  name: 'amount',
+                  label: 'Enter USD amount (e.g. 500)',
+                  required: true
+                }
+              ]
+            }
+          ]
+        }
+      };
+
+      res.statusCode = 200;
+      res.end(JSON.stringify(payload));
+    } catch (err) {
+      res.statusCode = 502;
+      res.end(JSON.stringify({ message: err?.message || 'Blink metadata error' }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const account = String(body?.account || '').trim();
+      if (!account || account.length < 32 || account.length > 44) {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ message: 'Valid Solana account public key is required' }));
+        return;
+      }
+
+      const [result, blockhash] = await Promise.all([
+        evaluateComparison(params),
+        fetchLatestDevnetBlockhash()
+      ]);
+
+      const transaction = buildUnsignedMemoTransactionBase64(
+        account,
+        blockhash,
+        result.proof.memoPayload
+      );
+
+      res.statusCode = 200;
+      res.end(
+        JSON.stringify({
+          type: 'transaction',
+          transaction,
+          message: `Sealed Instead Receipt: $${result.input.amountUsd} vs ${result.asset.symbol} ($${result.solanaColumn.projectedValueUsd}) · Data powered by CoinGecko API`
+        })
+      );
+    } catch (err) {
+      res.statusCode = 500;
+      res.end(JSON.stringify({ message: err?.message || 'Failed to build Solana Action transaction' }));
+    }
+    return;
+  }
+
+  res.statusCode = 405;
+  res.end(JSON.stringify({ message: 'Method Not Allowed' }));
+}

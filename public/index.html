@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Instead · Everyday Spending vs. Solana RWAs by TargetsFi</title>
+  <meta name="description" content="Compare what you spend today against investing that exact dollar in Solana RWAs vs. a traditional broker — powered live by CoinGecko API." />
+  <meta property="og:title" content="Instead · Everyday Spending vs. Solana RWAs" />
+  <meta property="og:description" content="Micro-Spends, Everyday Gear, and The Lambo Test compared live against Solana RWAs vs. TradFi brokers using CoinGecko API." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="/api/card.svg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="/api/card.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="shell">
+    <!-- Top Utility Bar (Preserved from SOV) -->
+    <nav class="utility-bar" aria-label="Status bar">
+      <div class="utility-left">
+        <img src="/TargesFi%20Logo.png" alt="TargetsFi" class="logo-targes-sm" />
+        <span class="utility-brand">TARGETSFI RESEARCH</span>
+        <span class="status-pill" id="cgStatusPill">
+          <span class="status-dot" id="cgStatusDot" aria-hidden="true"></span>
+          <span id="cgStatusText">COINGECKO API LIVE</span>
+        </span>
+      </div>
+      <div class="utility-right">
+        <span class="pill">5 SOLANA ASSETS · USD</span>
+        <span id="updated-at" class="mono muted tiny">SYNCING...</span>
+        <button class="btn btn-xs btn-primary" id="connectWalletBtn" type="button">Connect Wallet</button>
+        <div class="wallet-connected" id="walletConnectedBox" hidden>
+          <button class="btn btn-xs wallet-addr-btn" id="walletAddrBtn" type="button" title="Click to copy address">
+            <img id="walletActiveIcon" class="wallet-mini-icon" alt="" hidden />
+            <span id="walletAddrText" class="mono">--</span>
+          </button>
+          <button class="btn btn-xs btn-danger-ghost" id="disconnectWalletBtn" type="button">Disconnect</button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Institutional Masthead / Portada (Preserved from SOV — only name, description & consumer actions updated) -->
+    <header class="masthead">
+      <div class="masthead-left">
+        <div class="masthead-kicker">
+          <span class="eyebrow-inline">EVERYDAY SPENDING VS. SOLANA RWAs</span>
+          <span class="by-badge">by TargetsFi</span>
+        </div>
+        <h1 class="masthead-title">Instead</h1>
+        <p class="masthead-sub">
+          Compare what you spend today against investing that exact dollar in Solana RWAs vs. a traditional broker — powered live by CoinGecko API.
+        </p>
+        <div class="partner-strip">
+          <span class="partner-caption">POWERED BY</span>
+          <div class="partner-logos">
+            <img src="/Solana.svg" alt="Solana" class="logo-solana" />
+            <span class="brand-sep" aria-hidden="true">×</span>
+            <img src="/coingeko.svg" alt="CoinGecko" class="logo-cg" />
+          </div>
+        </div>
+      </div>
+      <div class="masthead-actions">
+        <button class="btn btn-primary" id="btn-share-x" type="button">
+          <img src="/xcom.svg" alt="" class="icon-x icon-x-dark" aria-hidden="true" />Share on X
+        </button>
+        <button class="btn" id="btn-copy-blink" type="button">Copy Solana Blink</button>
+        <a class="btn" id="btn-open-svg" href="/api/card.svg" target="_blank" rel="noopener">Live SVG ↗</a>
+      </div>
+    </header>
+
+    <!-- 3 Human Profiles + Quick Presets + Target Solana Asset -->
+    <section class="controls-panel" aria-label="Spending Simulator Controls">
+      <div class="profile-tabs" id="profileTabs" role="tablist">
+        <button class="profile-tab profile-micro" data-profile="micro" type="button" role="tab">
+          <span class="profile-art-box"><img src="/cafe.png" alt="Daily Coffee" class="profile-art-img" /></span>
+          <span class="profile-tab-copy">
+            <span class="profile-tab-title">1. Micro-Spends</span>
+            <span class="profile-tab-sub">$5 Coffee · $15 Delivery · $18 Subs</span>
+          </span>
+        </button>
+        <button class="profile-tab profile-gear active" data-profile="gear" type="button" role="tab">
+          <span class="profile-art-box"><img src="/apple.png" alt="Apple Headphones" class="profile-art-img" /></span>
+          <span class="profile-tab-copy">
+            <span class="profile-tab-title">2. Everyday Gear</span>
+            <span class="profile-tab-sub">$249 AirPods · $140 Sneakers · $499 Console</span>
+          </span>
+        </button>
+        <button class="profile-tab profile-lambo" data-profile="lambo" type="button" role="tab">
+          <span class="profile-art-box"><img src="/lambo.png" alt="Lamborghini" class="profile-art-img" /></span>
+          <span class="profile-tab-copy">
+            <span class="profile-tab-title">3. The Lambo Test</span>
+            <span class="profile-tab-sub">$250,000 Supercar · Viral Benchmark</span>
+          </span>
+        </button>
+      </div>
+
+      <div class="controls-row">
+        <div class="control-group">
+          <span class="eyebrow">PRESET &amp; USD AMOUNT</span>
+          <div class="pill-row">
+            <div class="preset-pills" id="presetPills"></div>
+            <div class="input-wrap">
+              <span class="input-prefix">$</span>
+              <input id="amountInput" type="number" min="1" max="10000000" step="1" value="249" aria-label="USD amount" />
+            </div>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="eyebrow">FREQUENCY</span>
+          <div class="mode-toggle" id="freqGroup" role="tablist">
+            <button class="mode-btn active" data-freq="once" type="button">One-Time</button>
+            <button class="mode-btn" data-freq="daily" type="button">Daily</button>
+            <button class="mode-btn" data-freq="weekly" type="button">Weekly</button>
+            <button class="mode-btn" data-freq="monthly" type="button">Monthly</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="eyebrow">HORIZON</span>
+          <div class="mode-toggle" id="horizonGroup" role="tablist">
+            <button class="mode-btn active" data-horizon="1y" type="button">1Y</button>
+            <button class="mode-btn" data-horizon="3y" type="button">3Y</button>
+            <button class="mode-btn" data-horizon="5y" type="button">5Y</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="asset-strip-wrap">
+        <span class="eyebrow">CHOOSE WHAT TO OWN INSTEAD (GOLD, TOP STOCKS &amp; BITCOIN)</span>
+        <div class="asset-pills" id="assetPills"></div>
+      </div>
+    </section>
+
+    <div class="error-banner" id="errorBanner" hidden></div>
+    <div class="warn-banner" id="honestyBanner" hidden></div>
+
+    <main id="app-main" class="is-loading">
+      <!-- Plain-English Headline -->
+      <section class="headline-bar" aria-label="Comparison Verdict">
+        <p id="verdictHeadline" class="headline-text">Loading live Solana RWA &amp; historical CoinGecko data...</p>
+        <div class="headline-meta mono muted tiny" id="verdictMeta">--</div>
+      </section>
+
+      <!-- 3-Column Honest Comparator: Spend Today vs. Own It Instead vs. Traditional Broker -->
+      <section class="compare-grid" aria-label="3-Column Comparison">
+        <!-- Column 1: Spend Today -->
+        <article class="compare-card card-spend">
+          <div class="card-head">
+            <span class="eyebrow">1. SPEND IT TODAY</span>
+            <span class="tag-pill neg">CONSUMPTION</span>
+          </div>
+          <div class="spend-hero-row">
+            <div>
+              <div class="big-num mono neg" id="colSpendValue">$0.00</div>
+              <p class="card-sub" id="colSpendSub">Value left after buying it</p>
+            </div>
+            <div class="spend-art-badge tint-gear" id="spendArtBadge">
+              <img id="spendProfileArt" src="/apple.png" alt="Selected spend" class="profile-art-img" />
+            </div>
+          </div>
+          <dl class="metric-list">
+            <div class="metric-row">
+              <dt>Total money spent</dt>
+              <dd class="mono" id="colSpendTotal">--</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Can spend $5 on Saturday?</dt>
+              <dd class="mono">Yes — instant checkout</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Price transparency</dt>
+              <dd class="mono">Retail sticker price</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Result over time</dt>
+              <dd class="mono neg">Depreciates to $0</dd>
+            </div>
+          </dl>
+        </article>
+
+        <!-- Column 2: Own It Instead (24/7 on Solana) -->
+        <article class="compare-card compare-card-focus card-solana">
+          <div class="card-head">
+            <span class="eyebrow accent-mint">2. OWN IT INSTEAD (24/7 ON SOLANA)</span>
+            <span class="tag-pill accent-mint" id="colSolanaBadge">--</span>
+          </div>
+          <div class="big-num mono" id="colSolanaValue">--</div>
+          <p class="card-sub mono" id="colSolanaReturn">--</p>
+          <dl class="metric-list">
+            <div class="metric-row">
+              <dt>Can start with $5 on Saturday?</dt>
+              <dd class="mono pos">Yes — 24/7 from $1 (&lt;1s)</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Price fairness vs. Wall Street</dt>
+              <dd class="mono" id="colSolanaSpread">--</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Cash-out availability</dt>
+              <dd class="mono" id="colSolanaLiquidity">--</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Safety check</dt>
+              <dd class="mono" id="colSolanaSafety">--</dd>
+            </div>
+          </dl>
+          <a class="btn btn-mint btn-full" href="#solana-action-studio">Try Free Receipt or Buy on Solana ↓</a>
+        </article>
+
+        <!-- Column 3: Traditional Stock Broker -->
+        <article class="compare-card card-tradfi">
+          <div class="card-head">
+            <span class="eyebrow accent-sky">3. TRADITIONAL STOCK BROKER</span>
+            <span class="tag-pill" id="colTradfiClock">--</span>
+          </div>
+          <div class="big-num mono" id="colTradfiValue">--</div>
+          <p class="card-sub" id="colTradfiSub">Same asset minus broker friction</p>
+          <dl class="metric-list">
+            <div class="metric-row">
+              <dt>Can buy right now?</dt>
+              <dd class="mono" id="colTradfiEntry">--</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Market hours</dt>
+              <dd class="mono" id="colTradfiHours">Mon–Fri 9:30–16:00 ET</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Wait time to settle</dt>
+              <dd class="mono">1–3 business days</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Est. wire / FX fees</dt>
+              <dd class="mono warn" id="colTradfiFriction">--</dd>
+            </div>
+          </dl>
+        </article>
+      </section>
+
+      <!-- Pure SVG Historical Curve + Live Price & Safety Check -->
+      <section class="analytics-grid" aria-label="Historical Growth and Live Transparency">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow accent-mint">REAL HISTORICAL PERFORMANCE (COINGECKO)</span>
+              <h2 class="panel-title" id="chartTitle">Spend vs. Own It Instead</h2>
+            </div>
+            <span class="pill mono" id="chartWindowPill">--</span>
+          </div>
+          <div id="growth-chart" class="svg-host"></div>
+          <div class="chart-legend mono tiny muted">
+            <span><i class="legend-dot" style="background:#14f195"></i>Owned on Solana</span>
+            <span><i class="legend-dot" style="background:#f59e0b"></i>Money You Put In</span>
+            <span><i class="legend-dot" style="background:#ef4444"></i>Spent Today ($0)</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow accent-sky">LIVE PRICE &amp; SAFETY CHECK</span>
+              <h2 class="panel-title" id="transparencyTitle">Live Market Transparency</h2>
+            </div>
+            <a class="pill" id="poolExplorerLink" href="https://www.geckoterminal.com/solana" target="_blank" rel="noopener noreferrer">Inspect Pool ↗</a>
+          </div>
+          <div class="transparency-grid">
+            <div class="stat-box">
+              <span class="eyebrow">PRICE ON SOLANA NOW</span>
+              <span class="stat-val mono" id="statDexPrice">--</span>
+            </div>
+            <div class="stat-box">
+              <span class="eyebrow">WALL STREET PRICE</span>
+              <span class="stat-val mono" id="statSpotPrice">--</span>
+            </div>
+            <div class="stat-box">
+              <span class="eyebrow">PRICE DIFFERENCE</span>
+              <span class="stat-val mono" id="statSpread">--</span>
+            </div>
+            <div class="stat-box">
+              <span class="eyebrow">TRADED IN LAST 24H</span>
+              <span class="stat-val mono" id="statVol24h">--</span>
+            </div>
+          </div>
+          <div class="safety-summary mono tiny" id="safetyPlainBox">--</div>
+        </div>
+      </section>
+
+      <!-- Action Studio: Beginner-friendly Free Test Receipt + Real Swap + Share Link -->
+      <section class="panel" id="solana-action-studio" aria-label="Action Studio">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow accent-mint">TAKE ACTION IN 1 CLICK</span>
+            <h2 class="panel-title">Try It Free ($0) or Buy Real Assets on Solana</h2>
+          </div>
+          <div class="mode-toggle" role="tablist">
+            <button class="mode-btn active" data-exec-tab="devnet" type="button">Free Test Receipt ($0)</button>
+            <button class="mode-btn" data-exec-tab="mainnet" type="button">Buy Now (Jupiter)</button>
+            <button class="mode-btn" data-exec-tab="blink" type="button">Share Interactive Link</button>
+          </div>
+        </div>
+
+        <div id="tabDevnet" class="exec-tab-panel">
+          <p class="panel-desc">
+            New to crypto? Test how Solana works with <strong>$0 real money</strong>: save a permanent, verifiable receipt of this comparison on Solana's free test network (Devnet).
+          </p>
+          <div class="action-row-split">
+            <button class="btn btn-mint" id="signMemoBtn" type="button">Save Free Test Receipt</button>
+            <button class="btn" id="airdropDevnetBtn" type="button" title="Get free test tokens to try signing">Get Free Test Fee (+Devnet SOL)</button>
+          </div>
+          <div class="tx-result mono" id="txResultBox" hidden></div>
+          <details class="tech-details">
+            <summary class="mono tiny muted">Technical Proof Details (SHA-256 &amp; Solana Memo for judges)</summary>
+            <div class="code-grid" style="margin-top:10px">
+              <div class="code-box">
+                <div class="code-label">SOLANA MEMO PAYLOAD</div>
+                <div class="code-val mono" id="memoPayloadBox">—</div>
+              </div>
+              <div class="code-box">
+                <div class="code-label">CANONICAL SHA-256 DIGEST</div>
+                <div class="code-val mono tiny" id="fullHashBox">—</div>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div id="tabMainnet" class="exec-tab-panel" hidden>
+          <p class="panel-desc">
+            Ready to own this asset for real? Buy directly in 1 click using <strong>USDC</strong> in your connected Solana wallet (routed via Jupiter Mainnet), or open Jupiter directly.
+          </p>
+          <div class="action-row-split">
+            <button class="btn btn-mint" id="executeSwapBtn" type="button">Buy Now in Wallet (USDC → Asset)</button>
+            <button class="btn" id="fetchQuoteBtn" type="button">Check Live Swap Rate</button>
+            <a class="btn" id="directJupLink" href="https://jup.ag" target="_blank" rel="noopener noreferrer">Open on Jupiter ↗</a>
+          </div>
+          <div class="quote-result" id="jupiterQuoteBox" hidden></div>
+        </div>
+
+        <div id="tabBlink" class="exec-tab-panel" hidden>
+          <p class="panel-desc">
+            Share this exact comparison as an interactive card (<strong>Solana Blink</strong>). Friends on X or <code>dial.to</code> can see your live numbers and test it in 1 click.
+          </p>
+          <div class="code-box">
+            <div class="code-label">INTERACTIVE BLINK LINK (DIAL.TO)</div>
+            <div class="code-val mono tiny" id="blinkUrlBox">—</div>
+          </div>
+          <div class="action-row-split">
+            <button class="btn btn-mint" id="copyBlinkPanelBtn" type="button">Copy Interactive Link</button>
+            <a class="btn" id="openDialToLink" href="https://dial.to" target="_blank" rel="noopener noreferrer">Preview Live on dial.to ↗</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Required CoinGecko Attribution Footer -->
+    <footer class="site-footer">
+      <div class="footer-left">
+        <img src="/coingeko.svg" alt="CoinGecko" class="logo-cg-sm" />
+        <span class="mono tiny muted">Data powered by CoinGecko API · Historical &amp; Solana Onchain RWA Endpoints</span>
+      </div>
+      <div class="footer-right mono tiny muted">
+        Instead by TargetsFi · Zero-build · USD only · Not financial advice
+      </div>
+    </footer>
+  </div>
+
+  <!-- Wallet Selector Modal -->
+  <div class="modal-backdrop" id="wallet-modal" hidden>
+    <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-label="Connect Solana Wallet">
+      <div class="modal-head">
+        <span class="eyebrow">CONNECT SOLANA WALLET</span>
+        <button class="btn btn-xs" id="wallet-modal-close" type="button">Close ✕</button>
+      </div>
+      <div class="wallet-list" id="walletList"></div>
+    </div>
+  </div>
+
+  <!-- Share on X / Live SVG Card Modal -->
+  <div class="modal-backdrop" id="card-modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="Share Result on X">
+      <div class="modal-head">
+        <span class="eyebrow" id="modal-title">SHARE RESULT ON X</span>
+        <button class="btn btn-xs" id="modal-close" type="button">Close ✕</button>
+      </div>
+      <img id="modal-img" class="modal-preview" alt="Instead live comparison card" />
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="modal-copy-png" type="button">1. Copy PNG Image</button>
+        <button class="btn" id="modal-open-x" type="button">2. Open X Composer ↗</button>
+        <button class="btn" id="modal-download-png" type="button">Download PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast mono" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

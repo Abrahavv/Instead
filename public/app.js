@@ -1,0 +1,943 @@
+const MEMO_PROGRAM_ID = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+const DEVNET_RPC = 'https://api.devnet.solana.com';
+
+const PROFILE_ART = {
+  micro: { src: '/cafe.png', tintClass: 'tint-micro', alt: 'Daily Coffee' },
+  gear: { src: '/apple.png', tintClass: 'tint-gear', alt: 'Apple Headphones' },
+  lambo: { src: '/lambo.png', tintClass: 'tint-lambo', alt: 'Lamborghini' }
+};
+
+const PROFILES = {
+  micro: {
+    id: 'micro',
+    defaultFreq: 'daily',
+    items: [
+      { id: 'coffee', label: 'Coffee $5', amount: 5, freq: 'daily' },
+      { id: 'delivery', label: 'Delivery $15', amount: 15, freq: 'weekly' },
+      { id: 'subs', label: 'Subs $18', amount: 18, freq: 'monthly' }
+    ]
+  },
+  gear: {
+    id: 'gear',
+    defaultFreq: 'once',
+    items: [
+      { id: 'airpods', label: 'AirPods $249', amount: 249, freq: 'once' },
+      { id: 'sneakers', label: 'Sneakers $140', amount: 140, freq: 'once' },
+      { id: 'console', label: 'Console $499', amount: 499, freq: 'once' }
+    ]
+  },
+  lambo: {
+    id: 'lambo',
+    defaultFreq: 'once',
+    items: [
+      { id: 'lambo', label: 'Lambo $250K', amount: 250000, freq: 'once' },
+      { id: 'watch', label: 'Watch $15K', amount: 15000, freq: 'once' },
+      { id: 'custom', label: 'Goal $50K', amount: 50000, freq: 'once' }
+    ]
+  }
+};
+
+const state = {
+  profile: 'gear',
+  item: 'airpods',
+  amount: 249,
+  freq: 'once',
+  asset: 'GLDx',
+  horizon: '1y',
+  data: null,
+  wallet: null
+};
+
+// Hydrate initial state from shareable URL query params
+(function initFromUrl() {
+  const q = new URLSearchParams(window.location.search);
+  if (q.get('profile') && PROFILES[q.get('profile')]) state.profile = q.get('profile');
+  if (q.get('item')) state.item = q.get('item');
+  if (q.get('amount') && Number.isFinite(Number(q.get('amount')))) state.amount = Math.max(1, Number(q.get('amount')));
+  if (q.get('freq')) state.freq = q.get('freq');
+  if (q.get('asset')) state.asset = q.get('asset');
+  if (q.get('horizon')) state.horizon = q.get('horizon');
+})();
+
+function syncUrlState() {
+  const qs = new URLSearchParams({
+    profile: state.profile,
+    item: state.item,
+    amount: String(state.amount),
+    freq: state.freq,
+    asset: state.asset,
+    horizon: state.horizon
+  });
+  window.history.replaceState(null, '', `?${qs.toString()}`);
+}
+
+// Solana Wallet Standard discovery (0 build step)
+const standardWallets = new Map();
+
+function registerStandardWallet(wallet) {
+  if (!wallet || !wallet.name || !wallet.features) return;
+  const isSolana =
+    (Array.isArray(wallet.chains) && wallet.chains.some((c) => String(c).startsWith('solana:'))) ||
+    Boolean(wallet.features['solana:signTransaction']) ||
+    Boolean(wallet.features['solana:signAndSendTransaction']);
+  if (!isSolana) return;
+  standardWallets.set(wallet.name.toLowerCase(), wallet);
+}
+
+(function initWalletStandard() {
+  const api = Object.freeze({
+    register(...wallets) {
+      wallets.forEach(registerStandardWallet);
+      return () => {};
+    }
+  });
+  window.addEventListener('wallet-standard:register-wallet', (e) => {
+    if (typeof e?.detail === 'function') e.detail(api);
+  });
+  try {
+    window.dispatchEvent(new CustomEvent('wallet-standard:app-ready', { detail: api }));
+  } catch {}
+})();
+
+function getDetectedWallets() {
+  const list = [];
+  const seen = new Set();
+  for (const w of standardWallets.values()) {
+    const key = w.name.toLowerCase();
+    seen.add(key);
+    list.push({ name: w.name, icon: w.icon || '', kind: 'standard', standardWallet: w });
+  }
+  const legacy = [
+    { name: 'Phantom', provider: window.phantom?.solana },
+    { name: 'Solflare', provider: window.solflare },
+    { name: 'Backpack', provider: window.backpack?.solana },
+    { name: 'Brave Wallet', provider: window.braveSolana },
+    { name: 'Injected Solana', provider: window.solana }
+  ];
+  for (const c of legacy) {
+    if (!c.provider || typeof c.provider.connect !== 'function') continue;
+    const key = c.name.toLowerCase();
+    if (seen.has(key) || (c.name === 'Injected Solana' && list.length > 0)) continue;
+    seen.add(key);
+    list.push({ name: c.name, icon: '', kind: 'legacy', legacyProvider: c.provider });
+  }
+  return list;
+}
+
+function encodeBase58(bytes) {
+  if (!bytes || !bytes.length) return '';
+  const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  let x = BigInt('0x' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''));
+  let out = '';
+  while (x > 0n) {
+    out = ALPHABET[Number(x % 58n)] + out;
+    x /= 58n;
+  }
+  for (let i = 0; i < bytes.length && bytes[i] === 0; i++) out = '1' + out;
+  return out;
+}
+
+function escHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function fmtUsd(val, decimals = 2) {
+  if (val == null || !Number.isFinite(Number(val))) return '—';
+  return '$' + Number(val).toLocaleString('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals
+  });
+}
+
+function fmtCompactUsd(val) {
+  const n = Number(val || 0);
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
+  return `$${n.toFixed(0)}`;
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorBanner');
+  if (!msg) {
+    el.hidden = true;
+    el.textContent = '';
+    return;
+  }
+  el.textContent = msg;
+  el.hidden = false;
+}
+
+function buildQueryParams() {
+  return new URLSearchParams({
+    profile: state.profile,
+    item: state.item,
+    amount: String(state.amount),
+    freq: state.freq,
+    asset: state.asset,
+    horizon: state.horizon
+  });
+}
+
+function buildCardUrl() {
+  return `/api/card.svg?${buildQueryParams().toString()}`;
+}
+
+function buildBlinkDialUrl() {
+  const actionUrl = `${window.location.origin}/api/actions/instead?${buildQueryParams().toString()}`;
+  return `https://dial.to/?action=solana-action:${encodeURIComponent(actionUrl)}`;
+}
+
+function renderPresets() {
+  const prof = PROFILES[state.profile] || PROFILES.gear;
+  const host = document.getElementById('presetPills');
+  host.innerHTML = prof.items
+    .map(
+      (it) =>
+        `<button class="preset-btn ${state.item === it.id ? 'active' : ''}" data-preset="${escHtml(it.id)}" type="button">${escHtml(it.label)}</button>`
+    )
+    .join('');
+
+  host.querySelectorAll('[data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const chosen = prof.items.find((i) => i.id === btn.dataset.preset);
+      if (!chosen) return;
+      state.item = chosen.id;
+      state.amount = chosen.amount;
+      state.freq = chosen.freq;
+      syncControls();
+      runComparison();
+    });
+  });
+}
+
+function syncControls() {
+  document.querySelectorAll('[data-profile]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.profile === state.profile);
+  });
+  document.getElementById('amountInput').value = state.amount;
+  document.querySelectorAll('[data-freq]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.freq === state.freq);
+  });
+  document.querySelectorAll('[data-horizon]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.horizon === state.horizon);
+  });
+  renderPresets();
+}
+
+function renderAssetPills(assetsOverview) {
+  const host = document.getElementById('assetPills');
+  host.innerHTML = assetsOverview
+    .map((a) => {
+      const chg = Number(a.change24hPct || 0);
+      const chgCls = chg >= 0 ? 'pos' : 'neg';
+      const chgTxt = `${chg >= 0 ? '+' : ''}${chg.toFixed(1)}%`;
+      const active = a.id.toLowerCase() === state.asset.toLowerCase();
+      const activeStyle = active && a.color ? `style="border-color:${escHtml(a.color)}"` : '';
+      return `
+      <button class="asset-pill ${active ? 'active' : ''}" data-asset="${escHtml(a.id)}" ${activeStyle} type="button">
+        <img class="asset-icon" src="${escHtml(a.imageUrl)}" alt="${escHtml(a.symbol)}" style="border-color:${escHtml(a.color || '#2c323e')}" loading="lazy" />
+        <div class="asset-pill-meta">
+          <div class="asset-pill-top">
+            <span>${escHtml(a.symbol)}</span>
+            <span class="${chgCls} tiny">${chgTxt}</span>
+          </div>
+          <span class="asset-pill-sub">${escHtml(a.category)}</span>
+        </div>
+      </button>`;
+    })
+    .join('');
+
+  host.querySelectorAll('[data-asset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.asset = btn.dataset.asset;
+      runComparison();
+    });
+  });
+}
+
+function renderGrowthCurveSvg(d) {
+  const host = document.getElementById('growth-chart');
+  const curve = d.curve || [];
+  if (curve.length < 2) {
+    host.innerHTML = '<div class="mono muted tiny">Insufficient historical data points for chart.</div>';
+    return;
+  }
+
+  const W = 640;
+  const H = 220;
+  const padL = 62;
+  const padR = 16;
+  const padT = 16;
+  const padB = 28;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const maxVal = Math.max(
+    1,
+    ...curve.map((p) => Math.max(p.solanaValueUsd, p.investedUsd))
+  ) * 1.06;
+
+  const xOf = (idx) => padL + (idx / (curve.length - 1)) * plotW;
+  const yOf = (val) => padT + plotH - (val / maxVal) * plotH;
+
+  const solPoints = curve.map((p, i) => `${xOf(i).toFixed(1)},${yOf(p.solanaValueUsd).toFixed(1)}`).join(' ');
+  const invPoints = curve.map((p, i) => `${xOf(i).toFixed(1)},${yOf(p.investedUsd).toFixed(1)}`).join(' ');
+  const zeroY = yOf(0).toFixed(1);
+
+  const areaPath = `M ${xOf(0).toFixed(1)},${zeroY} L ${solPoints.replace(/ /g, ' L ')} L ${xOf(curve.length - 1).toFixed(1)},${zeroY} Z`;
+
+  const gridTicks = [0, 0.5, 1].map((frac) => {
+    const val = maxVal * frac;
+    const y = yOf(val).toFixed(1);
+    return `
+      <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1c2028" stroke-width="1"/>
+      <text x="${padL - 8}" y="${Number(y) + 3}" text-anchor="end" fill="#8b929e" font-size="10" font-family="JetBrains Mono,monospace">${escHtml(fmtCompactUsd(val))}</text>`;
+  }).join('');
+
+  const startDate = curve[0].date;
+  const midDate = curve[Math.floor(curve.length / 2)].date;
+  const endDate = curve[curve.length - 1].date;
+
+  host.innerHTML = `
+  <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Historical Growth Curve">
+    ${gridTicks}
+    <path d="${areaPath}" fill="rgba(20,241,149,0.11)"/>
+    <line x1="${padL}" y1="${zeroY}" x2="${W - padR}" y2="${zeroY}" stroke="#ef4444" stroke-width="1.6" stroke-dasharray="4,4"/>
+    <polyline points="${invPoints}" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="3,3"/>
+    <polyline points="${solPoints}" fill="none" stroke="#14f195" stroke-width="2.5"/>
+    <circle cx="${xOf(curve.length - 1).toFixed(1)}" cy="${yOf(curve[curve.length - 1].solanaValueUsd).toFixed(1)}" r="4.5" fill="#14f195"/>
+    <text x="${padL}" y="${H - 8}" fill="#8b929e" font-size="10" font-family="JetBrains Mono,monospace">${escHtml(startDate)}</text>
+    <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#8b929e" font-size="10" font-family="JetBrains Mono,monospace">${escHtml(midDate)}</text>
+    <text x="${W - padR}" y="${H - 8}" text-anchor="end" fill="#8b929e" font-size="10" font-family="JetBrains Mono,monospace">${escHtml(endDate)}</text>
+  </svg>`;
+}
+
+function renderComparison(d) {
+  state.data = d;
+  document.getElementById('app-main').classList.remove('is-loading');
+
+  // Status bar
+  document.getElementById('cgStatusDot').className = 'status-dot';
+  document.getElementById('cgStatusText').textContent =
+    d.dataSource.plan === 'analyst-pro'
+      ? `COINGECKO ANALYST LIVE${d.dataSource.cached ? ` (${d.dataSource.cacheAgeSec}S CACHE)` : ''}`
+      : 'COINGECKO API LIVE';
+  document.getElementById('updated-at').textContent = `AS OF ${new Date(d.asOfTs).toLocaleTimeString()}`;
+
+  // Links
+  document.getElementById('btn-open-svg').href = buildCardUrl();
+  const blinkUrl = buildBlinkDialUrl();
+  document.getElementById('blinkUrlBox').textContent = blinkUrl;
+  document.getElementById('openDialToLink').href = blinkUrl;
+  document.getElementById('directJupLink').href = `https://jup.ag/swap/USDC-${encodeURIComponent(d.asset.mint)}`;
+  const swapBtn = document.getElementById('executeSwapBtn');
+  if (swapBtn) swapBtn.textContent = `Buy Now in Wallet (USDC → ${d.asset.symbol})`;
+
+  // Asset selector pills
+  renderAssetPills(d.assetsOverview);
+
+  // Honesty warnings banner
+  const warnEl = document.getElementById('honestyBanner');
+  if (d.honestyWarnings && d.honestyWarnings.length > 0) {
+    warnEl.textContent = `Honesty Notice: ${d.honestyWarnings.join(' · ')}`;
+    warnEl.hidden = false;
+  } else {
+    warnEl.hidden = true;
+  }
+
+  // Headline
+  document.getElementById('verdictHeadline').textContent = d.headline;
+  document.getElementById('verdictMeta').textContent =
+    `Data powered by CoinGecko API · Window: ${d.solanaColumn.startDate || 'N/A'} → ${d.solanaColumn.endDate || 'Today'} (${d.solanaColumn.actualDays}d) · SHA-256 ${d.proof.hash.slice(0, 16)}...`;
+
+  // Column 1: Spend Today
+  const art = PROFILE_ART[d.input.profileId] || PROFILE_ART.gear;
+  const artEl = document.getElementById('spendProfileArt');
+  const badgeEl = document.getElementById('spendArtBadge');
+  if (artEl) {
+    artEl.src = art.src;
+    artEl.alt = art.alt;
+  }
+  if (badgeEl) {
+    badgeEl.className = `spend-art-badge ${art.tintClass}`;
+  }
+  document.getElementById('colSpendTotal').textContent = fmtUsd(d.spendColumn.totalSpentUsd);
+  document.getElementById('colSpendSub').textContent =
+    d.input.frequency === 'once'
+      ? `One-time purchase of ${d.input.itemLabel}`
+      : `${d.spendColumn.contributions} × ${fmtUsd(d.spendColumn.singleAmountUsd, 0)} (${d.input.frequencyLabel})`;
+
+  // Column 2: Solana RWA
+  const ret = d.solanaColumn.returnPct;
+  document.getElementById('colSolanaBadge').textContent = `${d.asset.symbol} · ${d.asset.issuer}`;
+  document.getElementById('colSolanaValue').textContent = fmtUsd(
+    d.solanaColumn.projectedValueUsd,
+    d.solanaColumn.projectedValueUsd >= 10000 ? 0 : 2
+  );
+  const retEl = document.getElementById('colSolanaReturn');
+  retEl.textContent = `${ret >= 0 ? '+' : ''}${ret.toFixed(2)}% (${ret >= 0 ? '+' : ''}${fmtUsd(d.solanaColumn.netGainUsd)}) · ${d.solanaColumn.unitsAccumulated} ${d.asset.symbol}`;
+  retEl.className = `card-sub mono ${ret >= 0 ? 'pos' : 'neg'}`;
+
+  const spBps = d.asset.spreadBps;
+  const spEl = document.getElementById('colSolanaSpread');
+  spEl.textContent = spBps != null ? `${spBps > 0 ? '+' : ''}${(spBps / 100).toFixed(2)}% (${d.asset.spreadStatus.replace('_WARNING', '')})` : '—';
+  spEl.className = `mono ${d.asset.spreadStatus === 'WIDE_WARNING' ? 'warn' : 'pos'}`;
+
+  document.getElementById('colSolanaLiquidity').textContent = `${fmtCompactUsd(d.asset.topPoolReserveUsd)} ready`;
+  document.getElementById('colSolanaSafety').textContent =
+    d.asset.liquidityStatus === 'THIN_WARNING' ? 'Lower liquidity warning' : 'Verified · Withdraw anytime';
+
+  // Column 3: TradFi Broker
+  const clockEl = document.getElementById('colTradfiClock');
+  clockEl.textContent = d.tradfiColumn.marketStatus.label;
+  clockEl.className = `tag-pill ${d.tradfiColumn.marketStatus.isOpen ? 'pos' : 'neg'}`;
+
+  document.getElementById('colTradfiValue').textContent = fmtUsd(
+    d.tradfiColumn.netProjectedValueUsd,
+    d.tradfiColumn.netProjectedValueUsd >= 10000 ? 0 : 2
+  );
+  document.getElementById('colTradfiSub').textContent = `Ref: ${d.asset.tradfiRef}`;
+  const entryEl = document.getElementById('colTradfiEntry');
+  entryEl.textContent = d.tradfiColumn.entryVerdict;
+  entryEl.className = `mono ${d.tradfiColumn.canEnterNow ? 'pos' : 'neg'}`;
+  document.getElementById('colTradfiHours').textContent = d.tradfiColumn.marketStatus.nyTime;
+  document.getElementById('colTradfiFriction').textContent = `-${fmtUsd(d.tradfiColumn.estimatedFrictionUsd)}`;
+
+  // Chart & Transparency
+  document.getElementById('chartTitle').textContent = `${d.input.itemLabel} vs. ${d.asset.symbol} (${d.input.horizonLabel})`;
+  document.getElementById('chartWindowPill').textContent =
+    d.solanaColumn.clamped && d.solanaColumn.startDate
+      ? `Since ${d.solanaColumn.startDate}`
+      : `${d.solanaColumn.actualDays} days`;
+  renderGrowthCurveSvg(d);
+
+  document.getElementById('transparencyTitle').textContent = `${d.asset.symbol} (${d.asset.name}) Onchain Check`;
+  if (d.asset.topPoolAddress) {
+    document.getElementById('poolExplorerLink').href = `https://www.geckoterminal.com/solana/pools/${encodeURIComponent(d.asset.topPoolAddress)}`;
+  }
+  document.getElementById('statDexPrice').textContent = fmtUsd(d.asset.dexPriceUsd, d.asset.dexPriceUsd < 10 ? 4 : 2);
+  document.getElementById('statSpotPrice').textContent = fmtUsd(d.asset.spotPriceUsd, d.asset.spotPriceUsd < 10 ? 4 : 2);
+  const statSp = document.getElementById('statSpread');
+  statSp.textContent = spBps != null ? `${spBps > 0 ? '+' : ''}${(spBps / 100).toFixed(2)}%` : '—';
+  statSp.className = `stat-val mono ${d.asset.spreadStatus === 'WIDE_WARNING' ? 'warn' : 'pos'}`;
+  document.getElementById('statVol24h').textContent = fmtCompactUsd(d.asset.volume24hUsd);
+  document.getElementById('safetyPlainBox').textContent = d.asset.security.plainSummary;
+
+  // Solana Memo Box
+  document.getElementById('memoPayloadBox').textContent = d.proof.memoPayload;
+  document.getElementById('fullHashBox').textContent = d.proof.hash;
+  document.getElementById('jupiterQuoteBox').hidden = true;
+}
+
+let reqSeq = 0;
+async function runComparison() {
+  const seq = ++reqSeq;
+  showError('');
+  syncUrlState();
+  document.getElementById('app-main').classList.add('is-loading');
+
+  try {
+    const res = await fetch(`/api/compare?${buildQueryParams().toString()}`);
+    const data = await res.json();
+    if (seq !== reqSeq) return;
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    renderComparison(data);
+  } catch (err) {
+    if (seq !== reqSeq) return;
+    document.getElementById('app-main').classList.remove('is-loading');
+    document.getElementById('cgStatusDot').className = 'status-dot err';
+    showError(`Comparison error: ${err.message}`);
+  }
+}
+
+// Wallet UI & Connection
+function updateWalletUi() {
+  const btn = document.getElementById('connectWalletBtn');
+  const box = document.getElementById('walletConnectedBox');
+  if (state.wallet) {
+    btn.hidden = true;
+    box.hidden = false;
+    document.getElementById('walletAddrText').textContent =
+      `${state.wallet.pubkey.slice(0, 4)}...${state.wallet.pubkey.slice(-4)}`;
+    const iconEl = document.getElementById('walletActiveIcon');
+    if (state.wallet.icon) {
+      iconEl.src = state.wallet.icon;
+      iconEl.hidden = false;
+    } else {
+      iconEl.hidden = true;
+    }
+  } else {
+    btn.hidden = false;
+    box.hidden = true;
+  }
+}
+
+function openWalletModal() {
+  const modal = document.getElementById('wallet-modal');
+  const listEl = document.getElementById('walletList');
+  const wallets = getDetectedWallets();
+
+  if (wallets.length === 0) {
+    listEl.innerHTML = `
+      <a class="wallet-option" href="https://phantom.app/" target="_blank" rel="noopener noreferrer">
+        <span class="wallet-option-left"><span>Phantom</span></span>
+        <span class="pill">Install ↗</span>
+      </a>
+      <a class="wallet-option" href="https://solflare.com/" target="_blank" rel="noopener noreferrer">
+        <span class="wallet-option-left"><span>Solflare</span></span>
+        <span class="pill">Install ↗</span>
+      </a>
+      <a class="wallet-option" href="https://backpack.app/" target="_blank" rel="noopener noreferrer">
+        <span class="wallet-option-left"><span>Backpack</span></span>
+        <span class="pill">Install ↗</span>
+      </a>`;
+  } else {
+    listEl.innerHTML = wallets
+      .map(
+        (w, idx) => `
+      <button class="wallet-option" data-wallet-idx="${idx}" type="button">
+        <span class="wallet-option-left">
+          ${w.icon ? `<img class="wallet-option-icon" src="${escHtml(w.icon)}" alt="" />` : '<span class="mono">◎</span>'}
+          <span>${escHtml(w.name)}</span>
+        </span>
+        <span class="pill pos">DETECTED</span>
+      </button>`
+      )
+      .join('');
+
+    listEl.querySelectorAll('[data-wallet-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => connectWallet(wallets[Number(btn.dataset.walletIdx)]));
+    });
+  }
+  modal.hidden = false;
+}
+
+async function connectWallet(entry) {
+  showError('');
+  try {
+    if (entry.kind === 'standard') {
+      const w = entry.standardWallet;
+      const res = await w.features['standard:connect'].connect();
+      const account = res?.accounts?.[0] || w.accounts?.[0];
+      if (!account?.address) throw new Error('No account returned');
+      state.wallet = {
+        name: w.name,
+        icon: w.icon || '',
+        pubkey: account.address,
+        kind: 'standard',
+        standardWallet: w,
+        standardAccount: account
+      };
+    } else {
+      const p = entry.legacyProvider;
+      const resp = await p.connect();
+      const pk = (resp?.publicKey || p.publicKey)?.toString();
+      if (!pk) throw new Error('No publicKey returned');
+      state.wallet = { name: entry.name, icon: '', pubkey: pk, kind: 'legacy', legacyProvider: p };
+    }
+    document.getElementById('wallet-modal').hidden = true;
+    updateWalletUi();
+    showToast(`Connected ${state.wallet.name}`);
+  } catch (err) {
+    showError(`Wallet connection failed: ${err.message}`);
+  }
+}
+
+async function disconnectWallet() {
+  if (!state.wallet) return;
+  try {
+    if (state.wallet.kind === 'standard') {
+      await state.wallet.standardWallet?.features?.['standard:disconnect']?.disconnect?.();
+    } else {
+      await state.wallet.legacyProvider?.disconnect?.();
+    }
+  } catch {}
+  state.wallet = null;
+  updateWalletUi();
+  showToast('Wallet disconnected');
+}
+
+async function requestDevnetAirdrop() {
+  if (!state.wallet) {
+    openWalletModal();
+    showToast('Connect a wallet first');
+    return;
+  }
+  const btn = document.getElementById('airdropDevnetBtn');
+  btn.disabled = true;
+  btn.textContent = 'Airdropping...';
+  try {
+    const web3 = await import('https://esm.sh/@solana/web3.js@1.95.8');
+    const conn = new web3.Connection(DEVNET_RPC, 'confirmed');
+    const sig = await conn.requestAirdrop(new web3.PublicKey(state.wallet.pubkey), 0.05 * web3.LAMPORTS_PER_SOL);
+    await conn.confirmTransaction(sig, 'confirmed');
+    showToast('Received 0.05 Devnet SOL!');
+  } catch (err) {
+    showError(`Devnet faucet rate-limited (${err.message}). Get free SOL at https://faucet.solana.com`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '+ Devnet SOL';
+  }
+}
+
+async function signDevnetMemoReceipt() {
+  if (!state.data) return;
+  if (!state.wallet) {
+    openWalletModal();
+    showToast('Connect a Solana wallet to sign your Savings Receipt');
+    return;
+  }
+  showError('');
+  const btn = document.getElementById('signMemoBtn');
+  btn.disabled = true;
+  btn.textContent = 'Building Devnet Tx...';
+  try {
+    const web3 = await import('https://esm.sh/@solana/web3.js@1.95.8');
+    const conn = new web3.Connection(DEVNET_RPC, 'confirmed');
+    const payer = new web3.PublicKey(state.wallet.pubkey);
+    const bal = await conn.getBalance(payer);
+    if (bal < 5000) throw new Error('0 Devnet SOL on this wallet. Click "+ Devnet SOL" first.');
+
+    const ix = new web3.TransactionInstruction({
+      keys: [{ pubkey: payer, isSigner: true, isWritable: false }],
+      programId: new web3.PublicKey(MEMO_PROGRAM_ID),
+      data: new TextEncoder().encode(state.data.proof.memoPayload)
+    });
+    const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
+    const tx = new web3.Transaction({ recentBlockhash: blockhash, feePayer: payer }).add(ix);
+
+    btn.textContent = `Awaiting ${state.wallet.name}...`;
+    let sig;
+    if (state.wallet.kind === 'standard') {
+      const sw = state.wallet.standardWallet;
+      const acct = state.wallet.standardAccount;
+      const serialized = new Uint8Array(tx.serialize({ requireAllSignatures: false, verifySignatures: false }));
+      if (sw.features['solana:signTransaction']?.signTransaction) {
+        const [out] = await sw.features['solana:signTransaction'].signTransaction({ transaction: serialized, account: acct });
+        sig = await conn.sendRawTransaction(out.signedTransaction);
+        await conn.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed');
+      } else if (sw.features['solana:signAndSendTransaction']?.signAndSendTransaction) {
+        const [out] = await sw.features['solana:signAndSendTransaction'].signAndSendTransaction({
+          transaction: serialized,
+          account: acct,
+          chain: 'solana:devnet'
+        });
+        sig = typeof out.signature === 'string' ? out.signature : encodeBase58(out.signature);
+      } else {
+        throw new Error(`${sw.name} does not support Solana signing`);
+      }
+    } else {
+      const p = state.wallet.legacyProvider;
+      if (typeof p.signTransaction === 'function') {
+        const signed = await p.signTransaction(tx);
+        sig = await conn.sendRawTransaction(signed.serialize());
+        await conn.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed');
+      } else {
+        const resp = await p.signAndSendTransaction(tx);
+        sig = typeof resp === 'string' ? resp : resp.signature;
+      }
+    }
+
+    const box = document.getElementById('txResultBox');
+    box.innerHTML = `
+      <div class="pos" style="font-weight:700">✓ SAVINGS RECEIPT SEALED ON SOLANA DEVNET</div>
+      <div style="margin-top:4px">Tx: ${escHtml(sig)}</div>
+      <div style="margin-top:6px"><a href="https://solscan.io/tx/${encodeURIComponent(sig)}?cluster=devnet" target="_blank" rel="noopener noreferrer">Verify on Solscan Devnet ↗</a></div>`;
+    box.hidden = false;
+    showToast('Savings Receipt sealed on Solana Devnet!');
+  } catch (err) {
+    showError(`Solana Devnet Memo: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sign Savings Receipt on Devnet';
+  }
+}
+
+async function fetchLiveJupiterQuote() {
+  if (!state.data) return;
+  const btn = document.getElementById('fetchQuoteBtn');
+  const box = document.getElementById('jupiterQuoteBox');
+  btn.disabled = true;
+  btn.textContent = 'Quoting Jupiter...';
+  try {
+    const asset = state.data.asset;
+    const qs = new URLSearchParams({
+      outputMint: asset.mint,
+      amountUsd: String(state.data.input.amountUsd),
+      slippageBps: '50'
+    });
+    const res = await fetch(`/api/jupiter-quote?${qs}`);
+    const q = await res.json();
+    if (!res.ok) throw new Error(q.error || 'Quote failed');
+    const outTokens = (Number(q.outAmount) / 10 ** asset.decimals).toFixed(asset.decimals >= 8 ? 6 : 4);
+    const dexes = [...new Set((q.routePlan || []).map((r) => r.dex))].join(' → ') || 'Jupiter Route';
+    const impact = (Number(q.priceImpactPct || 0) * 100).toFixed(3);
+    box.innerHTML = `
+      <div class="mono"><strong>${fmtUsd(state.data.input.amountUsd)} USDC → ${escHtml(outTokens)} ${escHtml(asset.symbol)}</strong></div>
+      <div class="muted mono tiny" style="margin-top:4px">Route: ${escHtml(dexes)} · Price Impact: ${escHtml(impact)}%</div>`;
+    box.hidden = false;
+  } catch (err) {
+    box.innerHTML = `<div class="neg mono">${escHtml(err.message)}</div>`;
+    box.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Check Live Swap Rate';
+  }
+}
+
+async function executeDirectJupiterSwap() {
+  if (!state.data) return;
+  if (!state.wallet) {
+    openWalletModal();
+    showToast('Connect your Solana wallet to buy directly with USDC');
+    return;
+  }
+  showError('');
+  const asset = state.data.asset;
+  const btn = document.getElementById('executeSwapBtn');
+  const box = document.getElementById('jupiterQuoteBox');
+  btn.disabled = true;
+  btn.textContent = `Building ${asset.symbol} Swap...`;
+  try {
+    const res = await fetch('/api/jupiter-swap', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        outputMint: asset.mint,
+        amountUsd: state.data.input.amountUsd,
+        userPublicKey: state.wallet.pubkey,
+        slippageBps: 50
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Swap build failed');
+
+    const rawBytes = Uint8Array.from(atob(data.swapTransaction), (c) => c.charCodeAt(0));
+    btn.textContent = `Approve in ${state.wallet.name}...`;
+    let sig;
+
+    if (state.wallet.kind === 'standard') {
+      const sw = state.wallet.standardWallet;
+      const acct = state.wallet.standardAccount;
+      const signSend = sw.features['solana:signAndSendTransaction'];
+      if (!signSend?.signAndSendTransaction) {
+        throw new Error(`${sw.name} does not support direct Mainnet signAndSendTransaction — use "Open on Jupiter ↗"`);
+      }
+      const [out] = await signSend.signAndSendTransaction({
+        transaction: rawBytes,
+        account: acct,
+        chain: 'solana:mainnet'
+      });
+      sig = typeof out.signature === 'string' ? out.signature : encodeBase58(out.signature);
+    } else {
+      const web3 = await import('https://esm.sh/@solana/web3.js@1.95.8');
+      const vtx = web3.VersionedTransaction.deserialize(rawBytes);
+      const resp = await state.wallet.legacyProvider.signAndSendTransaction(vtx);
+      sig = typeof resp === 'string' ? resp : resp.signature;
+    }
+
+    const outTokens = (Number(data.outAmount) / 10 ** asset.decimals).toFixed(asset.decimals >= 8 ? 6 : 4);
+    box.innerHTML = `
+      <div class="pos mono" style="font-weight:700">✓ PURCHASE SUBMITTED ON SOLANA MAINNET</div>
+      <div class="mono" style="margin-top:4px">${fmtUsd(state.data.input.amountUsd)} USDC → ~${escHtml(outTokens)} ${escHtml(asset.symbol)}</div>
+      <div class="mono tiny" style="margin-top:6px"><a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener noreferrer">View Transaction on Solscan ↗</a></div>`;
+    box.hidden = false;
+    showToast(`Bought ${asset.symbol} on Solana!`);
+  } catch (err) {
+    box.innerHTML = `<div class="neg mono">${escHtml(err.message)}</div>`;
+    box.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = `Buy Now in Wallet (USDC → ${asset.symbol})`;
+  }
+}
+
+// Share Card PNG Export
+function renderPngBlob() {
+  return fetch(buildCardUrl())
+    .then((r) => r.text())
+    .then(
+      (svgText) =>
+        new Promise((resolve, reject) => {
+          const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1200;
+            canvas.height = 630;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#07080a';
+            ctx.fillRect(0, 0, 1200, 630);
+            ctx.drawImage(img, 0, 0, 1200, 630);
+            URL.revokeObjectURL(url);
+            canvas.toBlob((png) => (png ? resolve(png) : reject(new Error('PNG export failed'))), 'image/png');
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error('SVG load failed'));
+          };
+          img.src = url;
+        })
+    );
+}
+
+async function downloadPng() {
+  const png = await renderPngBlob();
+  const url = URL.createObjectURL(png);
+  const a = document.createElement('a');
+  a.download = `instead-${state.profile}-${state.asset}-${state.amount}.png`;
+  a.href = url;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Downloaded ${a.download}`);
+}
+
+function openShareModal() {
+  if (!state.data) return;
+  document.getElementById('modal-img').src = buildCardUrl();
+  document.getElementById('modal-title').textContent =
+    `${state.data.input.itemLabel} vs. ${state.data.asset.symbol} · ${fmtUsd(state.data.solanaColumn.projectedValueUsd, 0)}`;
+  const copyBtn = document.getElementById('modal-copy-png');
+  copyBtn.textContent = '1. Copy PNG Image';
+  document.getElementById('card-modal').hidden = false;
+
+  if (navigator.clipboard && window.ClipboardItem) {
+    navigator.clipboard
+      .write([new ClipboardItem({ 'image/png': renderPngBlob() })])
+      .then(() => {
+        copyBtn.textContent = '✓ PNG Copied — Paste in X!';
+        showToast('PNG copied! Click "2. Open X Composer" and press Ctrl+V');
+      })
+      .catch(() => {});
+  }
+}
+
+// Event Listeners
+document.querySelectorAll('[data-profile]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const pid = btn.dataset.profile;
+    const prof = PROFILES[pid];
+    if (!prof) return;
+    state.profile = pid;
+    state.item = prof.items[0].id;
+    state.amount = prof.items[0].amount;
+    state.freq = prof.items[0].freq;
+    syncControls();
+    runComparison();
+  });
+});
+
+let inputDebounce = null;
+document.getElementById('amountInput').addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  if (!Number.isFinite(v) || v < 1) return;
+  state.amount = Math.min(10_000_000, v);
+  state.item = 'custom';
+  if (inputDebounce) clearTimeout(inputDebounce);
+  inputDebounce = setTimeout(runComparison, 320);
+});
+
+document.querySelectorAll('[data-freq]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.freq = btn.dataset.freq;
+    syncControls();
+    runComparison();
+  });
+});
+
+document.querySelectorAll('[data-horizon]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.horizon = btn.dataset.horizon;
+    syncControls();
+    runComparison();
+  });
+});
+
+document.querySelectorAll('[data-exec-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-exec-tab]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const t = btn.dataset.execTab;
+    document.getElementById('tabDevnet').hidden = t !== 'devnet';
+    document.getElementById('tabMainnet').hidden = t !== 'mainnet';
+    document.getElementById('tabBlink').hidden = t !== 'blink';
+  });
+});
+
+async function copyBlink() {
+  await navigator.clipboard.writeText(buildBlinkDialUrl());
+  showToast('Copied Solana Blink URL (dial.to)');
+}
+
+document.getElementById('btn-copy-blink').addEventListener('click', copyBlink);
+document.getElementById('copyBlinkPanelBtn').addEventListener('click', copyBlink);
+document.getElementById('btn-share-x').addEventListener('click', openShareModal);
+document.getElementById('connectWalletBtn').addEventListener('click', openWalletModal);
+document.getElementById('disconnectWalletBtn').addEventListener('click', disconnectWallet);
+document.getElementById('walletAddrBtn').addEventListener('click', async () => {
+  if (!state.wallet) return;
+  await navigator.clipboard.writeText(state.wallet.pubkey);
+  showToast('Wallet address copied');
+});
+document.getElementById('signMemoBtn').addEventListener('click', signDevnetMemoReceipt);
+document.getElementById('airdropDevnetBtn').addEventListener('click', requestDevnetAirdrop);
+document.getElementById('executeSwapBtn')?.addEventListener('click', executeDirectJupiterSwap);
+document.getElementById('fetchQuoteBtn').addEventListener('click', fetchLiveJupiterQuote);
+
+document.getElementById('wallet-modal-close').addEventListener('click', () => {
+  document.getElementById('wallet-modal').hidden = true;
+});
+document.getElementById('card-modal').addEventListener('click', (e) => {
+  if (e.target.id === 'card-modal') document.getElementById('card-modal').hidden = true;
+});
+document.getElementById('modal-close').addEventListener('click', () => {
+  document.getElementById('card-modal').hidden = true;
+});
+document.getElementById('modal-copy-png').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': renderPngBlob() })]);
+    btn.textContent = '✓ PNG Copied';
+    showToast('PNG copied! Paste into X Composer');
+  } catch {
+    downloadPng();
+  }
+});
+document.getElementById('modal-download-png').addEventListener('click', downloadPng);
+document.getElementById('modal-open-x').addEventListener('click', () => {
+  if (!state.data) return;
+  const d = state.data;
+  const retSign = d.solanaColumn.returnPct >= 0 ? '+' : '';
+  const txt = `${d.input.itemLabel} ($${d.input.amountUsd.toLocaleString('en-US')}) → $0 spent today.\n\nOwned in ${d.asset.symbol} on @solana instead: ${fmtUsd(d.solanaColumn.projectedValueUsd, 0)} (${retSign}${d.solanaColumn.returnPct.toFixed(1)}%) — 24/7 from $1.\n\nReal data powered by @coingecko_api · Built for @superteam`;
+  window.open(
+    `https://twitter.com/intent/tweet?text=${encodeURIComponent(txt)}&url=${encodeURIComponent(window.location.href)}`,
+    '_blank',
+    'noopener,noreferrer'
+  );
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    document.getElementById('card-modal').hidden = true;
+    document.getElementById('wallet-modal').hidden = true;
+  }
+});
+
+syncControls();
+runComparison();
