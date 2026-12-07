@@ -275,8 +275,13 @@ function updateBuyScopeUi() {
 
   const buyAmt = getEffectiveBuyAmountUsd();
   if (swapBtn) {
-    swapBtn.textContent = `Buy ${fmtUsd(buyAmt, buyAmt % 1 ? 2 : 0)} in Wallet (USDC → ${d.asset.symbol})`;
+    swapBtn.textContent = state.wallet
+      ? `Buy ${fmtUsd(buyAmt, buyAmt % 1 ? 2 : 0)} of ${d.asset.symbol} Now`
+      : `Connect Wallet to Buy ${fmtUsd(buyAmt, buyAmt % 1 ? 2 : 0)} of ${d.asset.symbol}`;
   }
+  const payEl = document.getElementById('receiptPayUsd');
+  if (payEl) payEl.textContent = `${fmtUsd(buyAmt, buyAmt % 1 ? 2 : 0)} Digital Dollars (USDC)`;
+  autoFetchLiveCheckoutQuote();
 }
 
 function renderPresets() {
@@ -416,7 +421,10 @@ function renderComparison(d) {
       : 'COINGECKO API LIVE';
   document.getElementById('updated-at').textContent = `AS OF ${new Date(d.asOfTs).toLocaleTimeString()}`;
 
-  document.getElementById('btn-open-svg').href = buildCardUrl();
+  const cardUrl = buildCardUrl();
+  document.getElementById('btn-open-svg').href = cardUrl;
+  const thumbEl = document.getElementById('liveCardThumb');
+  if (thumbEl) thumbEl.src = cardUrl;
   document.getElementById('directJupLink').href = `https://jup.ag/swap/USDC-${encodeURIComponent(d.asset.mint)}`;
 
   renderAssetPills(d.assetsOverview);
@@ -559,9 +567,9 @@ async function runComparison() {
 function updateWalletUi() {
   const btn = document.getElementById('connectWalletBtn');
   const box = document.getElementById('walletConnectedBox');
-  const stepCard1 = document.getElementById('stepCard1');
-  const stepStatus1 = document.getElementById('stepStatus1');
-  const stepConnectBtn = document.getElementById('stepConnectBtn');
+  const stepper1 = document.getElementById('stepper1');
+  const freeBtn = document.getElementById('freePrimaryBtn');
+
   if (state.wallet) {
     btn.hidden = true;
     box.hidden = false;
@@ -574,22 +582,21 @@ function updateWalletUi() {
     } else {
       iconEl.hidden = true;
     }
-    if (stepCard1) stepCard1.classList.add('step-done');
-    if (stepStatus1) {
-      stepStatus1.textContent = `✓ ${state.wallet.name.toUpperCase()} READY`;
-      stepStatus1.className = 'step-status mono tiny pos';
+    if (stepper1) {
+      stepper1.classList.add('done');
+      stepper1.querySelector('.stepper-dot').textContent = '✓';
     }
-    if (stepConnectBtn) stepConnectBtn.textContent = `Connected (${state.wallet.pubkey.slice(0, 4)}...${state.wallet.pubkey.slice(-4)})`;
+    if (freeBtn) freeBtn.textContent = 'Save Free Test Receipt ($0)';
   } else {
     btn.hidden = false;
     box.hidden = true;
-    if (stepCard1) stepCard1.classList.remove('step-done');
-    if (stepStatus1) {
-      stepStatus1.textContent = 'NOT CONNECTED';
-      stepStatus1.className = 'step-status mono tiny muted';
+    if (stepper1) {
+      stepper1.classList.remove('done');
+      stepper1.querySelector('.stepper-dot').textContent = '1';
     }
-    if (stepConnectBtn) stepConnectBtn.textContent = 'Connect Wallet (30s)';
+    if (freeBtn) freeBtn.textContent = 'Connect Free Wallet to Try ($0)';
   }
+  updateBuyScopeUi();
 }
 
 function openWalletModal() {
@@ -785,13 +792,13 @@ async function signDevnetMemoReceipt() {
   if (!state.data) return;
   if (!state.wallet) {
     openWalletModal();
-    showToast('Connect a Solana wallet first (Step 1)');
+    showToast('Connect a free Solana wallet to try ($0)');
     return;
   }
   showError('');
-  const btn = document.getElementById('signMemoBtn');
+  const btn = document.getElementById('freePrimaryBtn');
   btn.disabled = true;
-  btn.textContent = 'Saving Receipt...';
+  btn.textContent = 'Saving Free Receipt...';
   try {
     const web3 = await import('https://esm.sh/@solana/web3.js@1.95.8');
     const conn = new web3.Connection(DEVNET_RPC, 'confirmed');
@@ -809,28 +816,33 @@ async function signDevnetMemoReceipt() {
 
     const box = document.getElementById('txResultBox');
     box.innerHTML = `
-      <div class="pos" style="font-weight:700">✓ FREE TEST RECEIPT SAVED ON SOLANA DEVNET</div>
+      <div class="pos" style="font-weight:700">✓ FREE TEST RECEIPT SAVED ON SOLANA</div>
       <div style="margin-top:4px">Tx: ${escHtml(sig)}</div>
       <div style="margin-top:6px"><a href="https://solscan.io/tx/${encodeURIComponent(sig)}?cluster=devnet" target="_blank" rel="noopener noreferrer">Verify Receipt on Solscan ↗</a></div>`;
     box.hidden = false;
+    document.getElementById('stepper2')?.classList.add('done');
     showToast('Free test receipt saved on Solana!');
   } catch (err) {
     showError(`Test Receipt: ${err.message}`);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Save Free Test Receipt (Devnet)';
+    updateWalletUi();
   }
 }
 
-async function fetchLiveJupiterQuote() {
+let quoteSeq = 0;
+async function autoFetchLiveCheckoutQuote() {
   if (!state.data) return;
-  const btn = document.getElementById('fetchQuoteBtn');
-  const box = document.getElementById('jupiterQuoteBox');
+  const seq = ++quoteSeq;
+  const getEl = document.getElementById('receiptGetTokens');
+  const routeEl = document.getElementById('receiptRoute');
+  if (!getEl) return;
+
+  const asset = state.data.asset;
   const buyAmt = getEffectiveBuyAmountUsd();
-  btn.disabled = true;
-  btn.textContent = 'Checking Rate...';
+  getEl.textContent = 'Fetching live rate...';
+
   try {
-    const asset = state.data.asset;
     const qs = new URLSearchParams({
       outputMint: asset.mint,
       amountUsd: String(buyAmt),
@@ -838,20 +850,18 @@ async function fetchLiveJupiterQuote() {
     });
     const res = await fetch(`/api/jupiter-quote?${qs}`);
     const q = await res.json();
-    if (!res.ok) throw new Error(q.error || 'Quote failed');
+    if (seq !== quoteSeq) return;
+    if (!res.ok) throw new Error(q.error || 'Quote unavailable');
     const outTokens = (Number(q.outAmount) / 10 ** asset.decimals).toFixed(asset.decimals >= 8 ? 5 : 4);
-    const dexes = [...new Set((q.routePlan || []).map((r) => r.dex))].join(' → ') || 'Jupiter Best Route';
-    const impact = (Number(q.priceImpactPct || 0) * 100).toFixed(3);
-    box.innerHTML = `
-      <div class="mono"><strong>${fmtUsd(buyAmt)} USDC → ${escHtml(outTokens)} ${escHtml(asset.symbol)}</strong></div>
-      <div class="muted mono tiny" style="margin-top:4px">Best Route: ${escHtml(dexes)} · Price Impact: ${escHtml(impact)}%</div>`;
-    box.hidden = false;
-  } catch (err) {
-    box.innerHTML = `<div class="neg mono">${escHtml(err.message)}</div>`;
-    box.hidden = false;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Preview Live Rate';
+    const dexes = [...new Set((q.routePlan || []).map((r) => r.dex))].slice(0, 2).join(' → ') || 'Jupiter';
+    const impact = (Number(q.priceImpactPct || 0) * 100).toFixed(2);
+    getEl.textContent = `~${outTokens} ${asset.symbol} (${asset.category})`;
+    if (routeEl) routeEl.textContent = `<1s · ${dexes} · ${impact}% impact`;
+  } catch {
+    if (seq !== quoteSeq) return;
+    const est = asset.dexPriceUsd > 0 ? (buyAmt / asset.dexPriceUsd).toFixed(4) : '—';
+    getEl.textContent = `~${est} ${asset.symbol}`;
+    if (routeEl) routeEl.textContent = '<1s · Jupiter Best Route';
   }
 }
 
@@ -1244,20 +1254,30 @@ document.getElementById('copyShareLinkBtn')?.addEventListener('click', async () 
   showToast('Copied shareable comparison link!');
 });
 
+document.querySelectorAll('[data-action-mode]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-action-mode]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const isFree = btn.dataset.actionMode === 'free';
+    document.getElementById('modeFreePanel').hidden = !isFree;
+    document.getElementById('modeBuyPanel').hidden = isFree;
+    if (!isFree) autoFetchLiveCheckoutQuote();
+  });
+});
+
 document.getElementById('btn-share-x').addEventListener('click', openShareModal);
 document.getElementById('stepShareXBtn')?.addEventListener('click', openShareModal);
+document.getElementById('thumbPreviewBtn')?.addEventListener('click', openShareModal);
 document.getElementById('connectWalletBtn').addEventListener('click', openWalletModal);
-document.getElementById('stepConnectBtn')?.addEventListener('click', openWalletModal);
 document.getElementById('disconnectWalletBtn').addEventListener('click', disconnectWallet);
 document.getElementById('walletAddrBtn').addEventListener('click', async () => {
   if (!state.wallet) return;
   await navigator.clipboard.writeText(state.wallet.pubkey);
   showToast('Wallet address copied');
 });
-document.getElementById('signMemoBtn').addEventListener('click', signDevnetMemoReceipt);
-document.getElementById('airdropDevnetBtn').addEventListener('click', requestDevnetAirdrop);
+document.getElementById('freePrimaryBtn')?.addEventListener('click', signDevnetMemoReceipt);
+document.getElementById('airdropDevnetBtn')?.addEventListener('click', requestDevnetAirdrop);
 document.getElementById('executeSwapBtn')?.addEventListener('click', executeDirectJupiterSwap);
-document.getElementById('fetchQuoteBtn').addEventListener('click', fetchLiveJupiterQuote);
 
 document.getElementById('wallet-modal-close').addEventListener('click', () => {
   document.getElementById('wallet-modal').hidden = true;

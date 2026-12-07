@@ -789,71 +789,165 @@ a {
   border: 1px solid var(--border-subtle);
 }
 
-.tutorial-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+.btn-lg {
+  padding: 11px 16px;
+  font-size: 13.5px;
 }
 
-.step-card {
+.text-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.text-link:hover {
+  color: var(--c-mint);
+}
+
+/* Progressive Consumer Action Card (Zero Dead Space) */
+.action-studio-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.stepper-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.stepper-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.stepper-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.stepper-item.active {
+  color: var(--text-primary);
+}
+.stepper-item.active .stepper-dot {
+  border-color: var(--c-mint);
+  color: var(--c-mint);
+}
+
+.stepper-item.done {
+  color: var(--c-mint);
+}
+.stepper-item.done .stepper-dot {
+  background: var(--c-mint);
+  border-color: var(--c-mint);
+  color: #07080a;
+}
+
+.stepper-line {
+  flex: 1;
+  min-width: 24px;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.consumer-action-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.action-box, .share-box {
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
-.step-card-focus {
-  border-color: rgba(20, 241, 149, 0.4);
-}
-
-.step-card.step-done {
-  border-color: var(--pos);
-}
-
-.step-head {
+.action-box-head, .share-box-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.step-num {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  padding: 2px 8px;
-  border-radius: 4px;
+.mode-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.checkout-receipt {
   background: var(--bg-canvas);
-  border: 1px solid var(--border-strong);
-}
-
-.step-title {
-  margin: 0;
-  font-size: 14.5px;
-  font-weight: 600;
-}
-
-.step-desc {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text-secondary);
-  line-height: 1.5;
-  flex: 1;
-}
-
-.step-sub-actions {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.step-free-row {
-  margin-top: 6px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--border-strong);
+.receipt-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.inline-helper-row, .share-links-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.card-thumb-btn {
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  overflow: hidden;
+  cursor: pointer;
+  display: block;
+  width: 100%;
+  transition: border-color 0.14s ease, transform 0.12s ease;
+}
+
+.card-thumb-btn:hover {
+  border-color: var(--c-mint);
+  transform: translateY(-1px);
+}
+
+.card-thumb-img {
+  width: 100%;
+  height: auto;
+  display: block;
 }
 
 .tech-details {
@@ -1257,7 +1351,7 @@ a {
 
 /* Responsive */
 @media (max-width: 960px) {
-  .compare-grid, .analytics-grid, .code-grid, .tutorial-grid {
+  .compare-grid, .analytics-grid, .code-grid, .consumer-action-grid {
     grid-template-columns: 1fr;
   }
   .asset-pills {

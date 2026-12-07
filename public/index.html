@@ -289,94 +289,119 @@
         </div>
       </section>
 
-      <!-- Step-by-Step Beginner Guide: How to Own This on Solana -->
-      <section class="panel" id="solana-action-studio" aria-label="Step-by-Step Guide to Own on Solana">
-        <div class="panel-head">
-          <div>
-            <span class="eyebrow accent-mint">BEGINNER GUIDE · NO EXPERIENCE NEEDED</span>
-            <h2 class="panel-title">How to Own This on Solana in 3 Easy Steps</h2>
+      <!-- Apple-Simple Progressive Consumer Action Card -->
+      <section class="panel action-studio-panel" id="solana-action-studio" aria-label="Take Action on Solana">
+        <div class="stepper-bar" aria-label="Progress">
+          <div class="stepper-item" id="stepper1">
+            <span class="stepper-dot mono">1</span>
+            <span>Connect Free Wallet</span>
           </div>
-          <span class="pill mono accent-mint">24/7 · FROM $1 · &lt;1 SECOND</span>
-        </div>
-
-        <div class="tutorial-grid">
-          <!-- Step 1: Connect Wallet -->
-          <div class="step-card" id="stepCard1">
-            <div class="step-head">
-              <span class="step-num mono" id="stepBadge1">STEP 1</span>
-              <span class="step-status mono tiny muted" id="stepStatus1">NOT CONNECTED</span>
-            </div>
-            <h3 class="step-title">Connect a Free Solana Wallet</h3>
-            <p class="step-desc">
-              Think of a Solana wallet (like <strong>Phantom</strong> or <strong>Solflare</strong>) as your personal digital vault. No bank paperwork, no waiting days for approval.
-            </p>
-            <button class="btn btn-primary btn-full" id="stepConnectBtn" type="button">Connect Wallet (30s)</button>
+          <span class="stepper-line" aria-hidden="true"></span>
+          <div class="stepper-item active" id="stepper2">
+            <span class="stepper-dot mono">2</span>
+            <span>Try Free ($0) or Buy</span>
           </div>
-
-          <!-- Step 2: Practice Free ($0) or Buy for Real -->
-          <div class="step-card step-card-focus" id="stepCard2">
-            <div class="step-head">
-              <span class="step-num mono accent-mint" id="stepBadge2">STEP 2</span>
-              <span class="step-status mono tiny accent-mint">CHOOSE YOUR PATH</span>
-            </div>
-            <h3 class="step-title">Try Free ($0) or Buy with Digital Dollars</h3>
-            <p class="step-desc">
-              <strong>Just curious?</strong> Practice for free ($0 real money) by saving a test receipt. <strong>Ready to own it?</strong> Swap digital dollars (USDC) directly into <strong id="stepAssetName">AAPLx</strong>.
-            </p>
-            <div class="buy-scope-row" id="buyScopeRow" hidden>
-              <span class="mono tiny muted">AMOUNT TO BUY NOW:</span>
-              <div class="mode-toggle" id="buyScopeToggle" role="tablist">
-                <button class="mode-btn active" data-buy-scope="single" id="buyScopeSingleBtn" type="button">1st Installment</button>
-                <button class="mode-btn" data-buy-scope="total" id="buyScopeTotalBtn" type="button">Full Period Total</button>
-              </div>
-            </div>
-            <div class="step-sub-actions">
-              <button class="btn btn-mint" id="executeSwapBtn" type="button">Buy $249 in Wallet (USDC → AAPLx)</button>
-              <button class="btn" id="fetchQuoteBtn" type="button">Preview Live Rate</button>
-              <a class="btn" id="directJupLink" href="https://jup.ag" target="_blank" rel="noopener noreferrer">Buy on Jupiter ↗</a>
-            </div>
-            <div class="step-free-row">
-              <span class="mono tiny muted">OR PRACTICE WITH $0 REAL MONEY:</span>
-              <div class="action-row-split" style="margin-top:6px">
-                <button class="btn btn-xs" id="signMemoBtn" type="button">Save Free Test Receipt (Devnet)</button>
-                <button class="btn btn-xs" id="airdropDevnetBtn" type="button" title="Get free test fee">+ Free Test Fee</button>
-              </div>
-            </div>
-            <div class="quote-result" id="jupiterQuoteBox" hidden></div>
-            <div class="tx-result mono" id="txResultBox" hidden></div>
-          </div>
-
-          <!-- Step 3: Share & Interactive Blink -->
-          <div class="step-card" id="stepCard3">
-            <div class="step-head">
-              <span class="step-num mono accent-sky">STEP 3</span>
-              <span class="step-status mono tiny muted">SHARE &amp; CHALLENGE</span>
-            </div>
-            <h3 class="step-title">Share Image Card or Interactive Blink</h3>
-            <p class="step-desc">
-              Post your comparison card on X, or test the <strong>Interactive Blink Card</strong> — a mini-app card that lets friends on X check live CoinGecko numbers and save a receipt in 1 click.
-            </p>
-            <div class="step-sub-actions">
-              <button class="btn btn-primary" id="stepShareXBtn" type="button">Share Image Card on X</button>
-              <button class="btn" id="stepOpenBlinkBtn" type="button">Preview Interactive Blink Card</button>
-              <button class="btn" id="copyShareLinkBtn" type="button">Copy Shareable Link</button>
-            </div>
+          <span class="stepper-line" aria-hidden="true"></span>
+          <div class="stepper-item" id="stepper3">
+            <span class="stepper-dot mono">3</span>
+            <span>Share Your Card</span>
           </div>
         </div>
 
-        <details class="tech-details">
-          <summary class="mono tiny muted">Technical Proof Details (SHA-256 Digest &amp; Solana Memo Payload for Judges)</summary>
-          <div class="code-grid" style="margin-top:10px">
-            <div class="code-box">
-              <div class="code-label">SOLANA MEMO PAYLOAD</div>
-              <div class="code-val mono" id="memoPayloadBox">—</div>
+        <div class="consumer-action-grid">
+          <!-- Left: Smart 1-Button Checkout / Sandbox -->
+          <div class="action-box">
+            <div class="action-box-head">
+              <div>
+                <h2 class="panel-title">Take Action in 1 Click</h2>
+                <p class="muted tiny" style="margin:3px 0 0">No bank paperwork · 24/7 fractional from $1 · Settles in &lt;1s</p>
+              </div>
+              <div class="mode-toggle" role="tablist">
+                <button class="mode-btn active" data-action-mode="free" type="button">Try Free ($0)</button>
+                <button class="mode-btn" data-action-mode="buy" type="button">Buy Real Asset</button>
+              </div>
             </div>
-            <div class="code-box">
-              <div class="code-label">CANONICAL SHA-256 DIGEST</div>
-              <div class="code-val mono tiny" id="fullHashBox">—</div>
+
+            <!-- Mode 1: Beginner Free Sandbox ($0) -->
+            <div id="modeFreePanel" class="mode-panel">
+              <p class="panel-desc">
+                New to crypto? Practice with <strong>$0 real money</strong>. Save a free, verifiable receipt of this comparison on Solana's test network so you can see how fast it works.
+              </p>
+              <button class="btn btn-mint btn-lg btn-full" id="freePrimaryBtn" type="button">Connect Free Wallet to Try ($0)</button>
+              <div class="inline-helper-row">
+                <span class="tiny muted">Need free test gas?</span>
+                <button class="text-link mono tiny" id="airdropDevnetBtn" type="button">Get $0 Test SOL</button>
+              </div>
+              <div class="tx-result mono" id="txResultBox" hidden></div>
+            </div>
+
+            <!-- Mode 2: Cash App-Style Real Asset Checkout -->
+            <div id="modeBuyPanel" class="mode-panel" hidden>
+              <div class="buy-scope-row" id="buyScopeRow" hidden>
+                <span class="mono tiny muted">AMOUNT TO BUY NOW:</span>
+                <div class="mode-toggle" id="buyScopeToggle" role="tablist">
+                  <button class="mode-btn active" data-buy-scope="single" id="buyScopeSingleBtn" type="button">1st Installment</button>
+                  <button class="mode-btn" data-buy-scope="total" id="buyScopeTotalBtn" type="button">Full Period Total</button>
+                </div>
+              </div>
+
+              <div class="checkout-receipt">
+                <div class="receipt-row">
+                  <span class="muted">You spend</span>
+                  <strong class="mono" id="receiptPayUsd">--</strong>
+                </div>
+                <div class="receipt-row">
+                  <span class="muted">You receive (live rate)</span>
+                  <strong class="mono accent-mint" id="receiptGetTokens">Fetching live rate...</strong>
+                </div>
+                <div class="receipt-row">
+                  <span class="muted">Speed &amp; route</span>
+                  <span class="mono tiny muted" id="receiptRoute">&lt;1 second · Jupiter Best Route</span>
+                </div>
+              </div>
+
+              <button class="btn btn-mint btn-lg btn-full" id="executeSwapBtn" type="button">Buy Now in Wallet</button>
+              <div class="inline-helper-row">
+                <span class="tiny muted">Want to pay with SOL or another token?</span>
+                <a class="text-link mono tiny" id="directJupLink" href="https://jup.ag" target="_blank" rel="noopener noreferrer">Open on Jupiter ↗</a>
+              </div>
+              <div class="quote-result" id="jupiterQuoteBox" hidden></div>
+            </div>
+
+            <details class="tech-details">
+              <summary class="mono tiny muted">Technical Proof Details (SHA-256 &amp; Solana Memo for Judges)</summary>
+              <div class="code-grid" style="margin-top:10px">
+                <div class="code-box">
+                  <div class="code-label">SOLANA MEMO PAYLOAD</div>
+                  <div class="code-val mono" id="memoPayloadBox">—</div>
+                </div>
+                <div class="code-box">
+                  <div class="code-label">CANONICAL SHA-256 DIGEST</div>
+                  <div class="code-val mono tiny" id="fullHashBox">—</div>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <!-- Right: Live Poster X Card Preview & 1-Click Share -->
+          <div class="share-box">
+            <div class="share-box-head">
+              <span class="eyebrow accent-sky" style="margin:0">YOUR VIRAL X CARD</span>
+              <span class="mono tiny muted">1200×630 HD</span>
+            </div>
+            <button class="card-thumb-btn" id="thumbPreviewBtn" type="button" title="Click to share on X">
+              <img id="liveCardThumb" class="card-thumb-img" src="/api/card.svg" alt="Live X Share Card preview" />
+            </button>
+            <button class="btn btn-primary btn-lg btn-full" id="stepShareXBtn" type="button">
+              <img src="/xcom.svg" alt="" class="icon-x icon-x-dark" aria-hidden="true" />Share Card on X
+            </button>
+            <div class="share-links-row">
+              <button class="text-link mono tiny" id="stepOpenBlinkBtn" type="button">Preview Interactive Blink</button>
+              <span class="muted tiny">·</span>
+              <button class="text-link mono tiny" id="copyShareLinkBtn" type="button">Copy Share Link</button>
             </div>
           </div>
-        </details>
+        </div>
       </section>
     </main>
 
