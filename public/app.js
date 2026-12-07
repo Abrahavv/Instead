@@ -426,12 +426,7 @@ function renderComparison(d) {
   const thumbEl = document.getElementById('liveCardThumb');
   if (thumbEl) thumbEl.src = cardUrl;
 
-  const curBtn = document.getElementById('preswapCurrentBtn');
-  if (curBtn) {
-    curBtn.textContent = `${d.asset.symbol} (Selected)`;
-    curBtn.dataset.mint = d.asset.mint;
-  }
-  runPreSwapCheck(d.asset.mint, true);
+  runPreSwapCheck(d.asset.mint);
 
   renderAssetPills(d.assetsOverview);
   updateBuyScopeUi();
@@ -1332,9 +1327,8 @@ async function runPreSwapCheck(mint, isCurrentAsset = false) {
     badge.className = 'bk-gt-badge mono';
   }
 
-  document.getElementById('preswapCurrentBtn')?.classList.toggle('active', isCurrentAsset);
   document.querySelectorAll('[data-quick-mint]').forEach((b) => {
-    b.classList.toggle('active', !isCurrentAsset && b.dataset.quickMint === clean);
+    b.classList.toggle('active', b.dataset.quickMint === clean);
   });
 
   try {
