@@ -48,6 +48,22 @@ node server.mjs
 
 ---
 
+## Screenshots
+
+### 1. Consumer Simulator — Everyday Spending vs. Solana RWAs vs. Traditional Broker
+![Instead Consumer Simulator](docs/screenshots/01-instead-simulator.png)
+
+### 2. Historical Dual-Curve Chart & 4-Card Pre-Swap Token Safety Check
+![Historical Chart and Pre-Swap Safety Inspector](docs/screenshots/02-chart-and-preswap.png)
+
+### 3. Viral 1200×630 Poster Card Ready to Share on X
+![Share on X Poster Card Modal](docs/screenshots/03-share-x-poster-card.png)
+
+### 4. Native Interactive Solana Blink Preview
+![Interactive Solana Action Blink Preview](docs/screenshots/04-solana-blink-card.png)
+
+---
+
 ## 1. What It Is
 
 **In one sentence:** A zero-jargon USD consumer app that turns everyday purchases into live Solana RWA comparisons, paired with a plain-English Pre-Swap Token Safety Inspector and live Solana portfolio — all driven by CoinGecko API.
@@ -155,6 +171,8 @@ Instead/
 │   └── card.mjs             # Pure SVG 1200x630 Poster X Card renderer with embedded PNGs
 ├── tests/
 │   └── verify.mjs           # 10-suite E2E automated verification (math, dedup, quote_token, security, Blink)
+├── docs/
+│   └── screenshots/         # 4 live UI screenshots referenced in README.md
 └── public/
     ├── index.html           # Single-screen consumer UI + 4-card Pre-Swap Check + Portfolio + Blink Modal
     ├── style.css            # Aevo obsidian design system (#07080a) + vibrant semantic accents
