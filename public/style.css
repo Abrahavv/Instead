@@ -1653,6 +1653,19 @@ a {
   gap: 12px;
 }
 
+.cg-attrib-link,
+.cg-attrib-link:visited {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.cg-attrib-link:hover {
+  color: var(--c-mint);
+}
+
 .footer-left {
   display: flex;
   align-items: center;
@@ -1976,6 +1989,10 @@ a {
 
 /* Responsive */
 @media (max-width: 960px) {
+  .bk-summary-row {
+    grid-template-columns: 1.8fr 0.9fr 0.7fr 0.9fr auto;
+    gap: 8px;
+  }
   .site-header {
     grid-template-columns: auto 1fr;
     row-gap: 10px;

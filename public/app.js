@@ -59,10 +59,9 @@ const state = {
   freq: 'once',
   asset: 'AAPLx',
   horizon: '1y',
-  buyScope: 'single', // 'single' | 'total'
   data: null,
   wallet: null,
-  walletBalances: null, // { solBalance, usdcBalance, balances: { [mint]: number } }
+  walletBalances: null,
   lastCheckedReport: null
 };
 
@@ -197,6 +196,14 @@ function fmtCompactUsd(val) {
   return `$${n.toFixed(0)}`;
 }
 
+function fmtCompactCount(n) {
+  if (n == null || !Number.isFinite(Number(n))) return '—';
+  const v = Number(n);
+  if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
+  if (v >= 1e3) return `${(v / 1e3).toFixed(2)}K`;
+  return String(v);
+}
+
 let toastTimer = null;
 function showToast(msg) {
   const el = document.getElementById('toast');
@@ -207,8 +214,18 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
+async function copyTextSafe(text, okMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(okMsg);
+  } catch {
+    showError('Clipboard permission unavailable in this browser context');
+  }
+}
+
 function showError(msg) {
   const el = document.getElementById('errorBanner');
+  if (!el) return;
   if (!msg) {
     el.hidden = true;
     el.textContent = '';
@@ -244,51 +261,10 @@ function isLocalOrigin() {
   return h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
 }
 
-function getEffectiveBuyAmountUsd() {
-  if (!state.data) return state.amount;
-  if (state.data.input.frequency !== 'once' && state.buyScope === 'total') {
-    return state.data.spendColumn.totalSpentUsd;
-  }
-  return state.data.input.amountUsd;
-}
-
-function updateBuyScopeUi() {
-  if (!state.data) return;
-  const d = state.data;
-  const row = document.getElementById('buyScopeRow');
-  const singleBtn = document.getElementById('buyScopeSingleBtn');
-  const totalBtn = document.getElementById('buyScopeTotalBtn');
-  const swapBtn = document.getElementById('executeSwapBtn');
-
-  if (d.input.frequency === 'once') {
-    if (row) row.hidden = true;
-    state.buyScope = 'single';
-  } else {
-    if (row) row.hidden = false;
-    if (singleBtn) {
-      singleBtn.textContent = `1st ${d.input.frequencyLabel} (${fmtUsd(d.input.amountUsd, d.input.amountUsd % 1 ? 2 : 0)})`;
-      singleBtn.classList.toggle('active', state.buyScope === 'single');
-    }
-    if (totalBtn) {
-      totalBtn.textContent = `Full ${d.input.horizonLabel} (${fmtUsd(d.spendColumn.totalSpentUsd, 0)})`;
-      totalBtn.classList.toggle('active', state.buyScope === 'total');
-    }
-  }
-
-  const buyAmt = getEffectiveBuyAmountUsd();
-  if (swapBtn) {
-    swapBtn.textContent = state.wallet
-      ? `Buy ${fmtUsd(buyAmt, buyAmt % 1 ? 2 : 0)} of ${d.asset.symbol} Now`
-      : `Connect Wallet to Buy ${fmtUsd(buyAmt, buyAmt % 1 ? 2 : 0)} of ${d.asset.symbol}`;
-  }
-  const payEl = document.getElementById('receiptPayUsd');
-  if (payEl) payEl.textContent = `${fmtUsd(buyAmt, buyAmt % 1 ? 2 : 0)} Digital Dollars (USDC)`;
-  autoFetchLiveCheckoutQuote();
-}
-
 function renderPresets() {
   const prof = PROFILES[state.profile] || PROFILES.gear;
   const host = document.getElementById('presetPills');
+  if (!host) return;
   host.innerHTML = prof.items
     .map(
       (it) =>
@@ -313,7 +289,8 @@ function syncControls() {
   document.querySelectorAll('[data-profile]').forEach((b) => {
     b.classList.toggle('active', b.dataset.profile === state.profile);
   });
-  document.getElementById('amountInput').value = state.amount;
+  const amtEl = document.getElementById('amountInput');
+  if (amtEl) amtEl.value = state.amount;
   document.querySelectorAll('[data-freq]').forEach((b) => {
     b.classList.toggle('active', b.dataset.freq === state.freq);
   });
@@ -325,6 +302,7 @@ function syncControls() {
 
 function renderAssetPills(assetsOverview) {
   const host = document.getElementById('assetPills');
+  if (!host) return;
   host.innerHTML = assetsOverview
     .map((a) => {
       const chg = Number(a.change24hPct || 0);
@@ -361,6 +339,7 @@ function renderAssetPills(assetsOverview) {
 
 function renderGrowthCurveSvg(d) {
   const host = document.getElementById('growth-chart');
+  if (!host) return;
   const curve = d.curve || [];
   if (curve.length < 2) {
     host.innerHTML = '<div class="mono muted tiny">Insufficient historical data points for chart.</div>';
@@ -378,13 +357,14 @@ function renderGrowthCurveSvg(d) {
 
   const maxVal = Math.max(
     1,
-    ...curve.map((p) => Math.max(p.solanaValueUsd, p.investedUsd))
+    ...curve.map((p) => Math.max(p.solanaValueUsd, p.investedUsd, p.tradfiValueUsd || 0))
   ) * 1.06;
 
   const xOf = (idx) => padL + (idx / (curve.length - 1)) * plotW;
   const yOf = (val) => padT + plotH - (val / maxVal) * plotH;
 
   const solPoints = curve.map((p, i) => `${xOf(i).toFixed(1)},${yOf(p.solanaValueUsd).toFixed(1)}`).join(' ');
+  const tradPoints = curve.map((p, i) => `${xOf(i).toFixed(1)},${yOf(p.tradfiValueUsd ?? p.solanaValueUsd).toFixed(1)}`).join(' ');
   const invPoints = curve.map((p, i) => `${xOf(i).toFixed(1)},${yOf(p.investedUsd).toFixed(1)}`).join(' ');
   const zeroY = yOf(0).toFixed(1);
 
@@ -408,6 +388,7 @@ function renderGrowthCurveSvg(d) {
     <path d="${areaPath}" fill="rgba(20,241,149,0.11)"/>
     <line x1="${padL}" y1="${zeroY}" x2="${W - padR}" y2="${zeroY}" stroke="#ef4444" stroke-width="1.6" stroke-dasharray="4,4"/>
     <polyline points="${invPoints}" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="3,3"/>
+    <polyline points="${tradPoints}" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="2,3"/>
     <polyline points="${solPoints}" fill="none" stroke="#14f195" stroke-width="2.5"/>
     <circle cx="${xOf(curve.length - 1).toFixed(1)}" cy="${yOf(curve[curve.length - 1].solanaValueUsd).toFixed(1)}" r="4.5" fill="#14f195"/>
     <text x="${padL}" y="${H - 8}" fill="#8b929e" font-size="10" font-family="JetBrains Mono,monospace">${escHtml(startDate)}</text>
@@ -419,17 +400,16 @@ function renderGrowthCurveSvg(d) {
 function renderComparison(d) {
   state.data = d;
   state.asset = d.asset.id;
-  document.getElementById('app-main').classList.remove('is-loading');
+  document.getElementById('app-main')?.classList.remove('is-loading');
 
   const cgDot = document.getElementById('cgStatusDot');
   const cgTxt = document.getElementById('cgStatusText');
   if (cgDot) cgDot.className = 'status-dot';
   if (cgTxt) cgTxt.textContent = 'LIVE';
-  const updEl = document.getElementById('updated-at');
-  if (updEl) updEl.textContent = `AS OF ${new Date(d.asOfTs).toLocaleTimeString()}`;
 
   const cardUrl = buildCardUrl();
-  document.getElementById('btn-open-svg').href = cardUrl;
+  const openSvg = document.getElementById('btn-open-svg');
+  if (openSvg) openSvg.href = cardUrl;
   const thumbEl = document.getElementById('liveCardThumb');
   if (thumbEl) thumbEl.src = cardUrl;
 
@@ -437,14 +417,22 @@ function renderComparison(d) {
 
   renderAssetPills(d.assetsOverview);
   renderPortfolioSection();
-  updateBuyScopeUi();
+
+  const swapStatus = document.getElementById('walletSwapStatus');
+  if (swapStatus) swapStatus.hidden = true;
+  const swapBtn = document.getElementById('walletSwapBtn');
+  if (swapBtn) {
+    swapBtn.textContent = `Swap ${fmtUsd(d.input.amountUsd, d.input.amountUsd % 1 ? 2 : 0)} USDC → ${d.asset.symbol} in Wallet`;
+  }
 
   const warnEl = document.getElementById('honestyBanner');
-  if (d.honestyWarnings && d.honestyWarnings.length > 0) {
-    warnEl.textContent = `Honesty Notice: ${d.honestyWarnings.join(' · ')}`;
-    warnEl.hidden = false;
-  } else {
-    warnEl.hidden = true;
+  if (warnEl) {
+    if (d.honestyWarnings && d.honestyWarnings.length > 0) {
+      warnEl.textContent = `Honesty Notice: ${d.honestyWarnings.join(' · ')}`;
+      warnEl.hidden = false;
+    } else {
+      warnEl.hidden = true;
+    }
   }
 
   document.getElementById('verdictHeadline').textContent = d.headline;
@@ -459,9 +447,7 @@ function renderComparison(d) {
     artEl.src = art.src;
     artEl.alt = art.alt;
   }
-  if (badgeEl) {
-    badgeEl.className = `spend-art-badge ${art.tintClass}`;
-  }
+  if (badgeEl) badgeEl.className = `spend-art-badge ${art.tintClass}`;
   document.getElementById('colSpendTotal').textContent = fmtUsd(d.spendColumn.totalSpentUsd);
   document.getElementById('colSpendSub').textContent =
     d.input.frequency === 'once'
@@ -496,18 +482,15 @@ function renderComparison(d) {
     }
   }
 
-  const stepAssetEl = document.getElementById('stepAssetName');
-  if (stepAssetEl) stepAssetEl.textContent = d.asset.symbol;
-
   const spBps = d.asset.spreadBps;
   const spEl = document.getElementById('colSolanaSpread');
   spEl.textContent = spBps != null ? `${spBps > 0 ? '+' : ''}${(spBps / 100).toFixed(2)}% (${d.asset.spreadStatus.replace('_WARNING', '')})` : '—';
   spEl.className = `mono ${d.asset.spreadStatus === 'WIDE_WARNING' ? 'warn' : 'pos'}`;
 
-  document.getElementById('colSolanaLiquidity').textContent = `${fmtCompactUsd(d.asset.topPoolReserveUsd)} ready`;
+  document.getElementById('colSolanaLiquidity').textContent = `${fmtCompactUsd(d.asset.totalReserveUsd)} total`;
   const solFeesEl = document.getElementById('colSolanaFees');
   if (solFeesEl) {
-    solFeesEl.textContent = `-${fmtUsd(d.solanaColumn.estimatedFeesUsd ?? 0)}`;
+    solFeesEl.textContent = `-${fmtUsd(d.solanaColumn.estimatedFeesUsd ?? 0)} (${d.solanaColumn.lpFeeBps ?? 10} bps LP)`;
   }
 
   // Column 3: Traditional Stock Broker
@@ -548,27 +531,28 @@ function renderComparison(d) {
 
   document.getElementById('memoPayloadBox').textContent = d.proof.memoPayload;
   document.getElementById('fullHashBox').textContent = d.proof.hash;
-  const jq = document.getElementById('jupiterQuoteBox');
-  if (jq) jq.hidden = true;
 }
 
-let reqSeq = 0;
+let cmpAbort = null;
 async function runComparison() {
-  const seq = ++reqSeq;
+  if (cmpAbort) cmpAbort.abort();
+  cmpAbort = new AbortController();
+  const signal = cmpAbort.signal;
+
   showError('');
   syncUrlState();
-  document.getElementById('app-main').classList.add('is-loading');
+  document.getElementById('app-main')?.classList.add('is-loading');
 
   try {
-    const res = await fetch(`/api/compare?${buildQueryParams().toString()}`);
+    const res = await fetch(`/api/compare?${buildQueryParams().toString()}`, { signal });
     const data = await res.json();
-    if (seq !== reqSeq) return;
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     renderComparison(data);
   } catch (err) {
-    if (seq !== reqSeq) return;
-    document.getElementById('app-main').classList.remove('is-loading');
-    document.getElementById('cgStatusDot').className = 'status-dot err';
+    if (err?.name === 'AbortError') return;
+    document.getElementById('app-main')?.classList.remove('is-loading');
+    const dot = document.getElementById('cgStatusDot');
+    if (dot) dot.className = 'status-dot err';
     showError(`Comparison error: ${err.message}`);
   }
 }
@@ -613,7 +597,7 @@ function renderPortfolioSection() {
           <div class="pf-asset-cell">
             <img class="asset-icon" src="${escHtml(a.imageUrl)}" alt="${escHtml(a.symbol)}" style="border-color:${escHtml(a.color || '#2c323e')}" loading="lazy" />
             <div>
-              <strong class="mono">${escHtml(a.symbol)}</strong>
+              <a class="mono" href="https://solscan.io/token/${encodeURIComponent(a.mint)}" target="_blank" rel="noopener noreferrer" style="font-weight:700">${escHtml(a.symbol)} ↗</a>
               <div class="muted tiny">${escHtml(a.name)}</div>
             </div>
           </div>
@@ -659,40 +643,32 @@ async function fetchConnectedWalletBalances(extraMint = '') {
 function updateWalletUi() {
   const btn = document.getElementById('connectWalletBtn');
   const box = document.getElementById('walletConnectedBox');
-  const stepper1 = document.getElementById('stepper1');
   const freeBtn = document.getElementById('freePrimaryBtn');
 
   if (state.wallet) {
-    btn.hidden = true;
-    box.hidden = false;
+    if (btn) btn.hidden = true;
+    if (box) box.hidden = false;
     document.getElementById('walletAddrText').textContent =
       `${state.wallet.pubkey.slice(0, 4)}...${state.wallet.pubkey.slice(-4)}`;
     const iconEl = document.getElementById('walletActiveIcon');
-    if (state.wallet.icon) {
-      iconEl.src = state.wallet.icon;
-      iconEl.hidden = false;
-    } else {
-      iconEl.hidden = true;
-    }
-    if (stepper1) {
-      stepper1.classList.add('done');
-      stepper1.querySelector('.stepper-dot').textContent = '✓';
+    if (iconEl) {
+      if (state.wallet.icon) {
+        iconEl.src = state.wallet.icon;
+        iconEl.hidden = false;
+      } else {
+        iconEl.hidden = true;
+      }
     }
     if (freeBtn) freeBtn.textContent = 'Save Free Test Receipt ($0)';
     fetchConnectedWalletBalances(state.lastCheckedReport?.mint || '');
   } else {
-    btn.hidden = false;
-    box.hidden = true;
+    if (btn) btn.hidden = false;
+    if (box) box.hidden = true;
     state.walletBalances = null;
-    if (stepper1) {
-      stepper1.classList.remove('done');
-      stepper1.querySelector('.stepper-dot').textContent = '1';
-    }
-    if (freeBtn) freeBtn.textContent = 'Connect Free Wallet to Try ($0)';
+    if (freeBtn) freeBtn.textContent = 'Free Test Receipt ($0)';
     renderPortfolioSection();
     if (state.data?.assetsOverview) renderAssetPills(state.data.assetsOverview);
   }
-  updateBuyScopeUi();
 }
 
 function openWalletModal() {
@@ -824,7 +800,7 @@ async function signAndSendDevnetTxBytes(serializedBytes) {
   const conn = new web3.Connection(DEVNET_RPC, 'confirmed');
   const payer = new web3.PublicKey(state.wallet.pubkey);
   const bal = await conn.getBalance(payer);
-  if (bal < 5000) throw new Error('0 Devnet SOL on this wallet. Click "+ Free Test Fee" first.');
+  if (bal < 5000) throw new Error('0 Devnet SOL on this wallet. Click "+ Test SOL" first.');
 
   if (state.wallet.kind === 'standard') {
     const sw = state.wallet.standardWallet;
@@ -880,7 +856,7 @@ async function requestDevnetAirdrop() {
     showError(`Test faucet busy (${err.message}). Get free test SOL at https://faucet.solana.com`);
   } finally {
     btn.disabled = false;
-    btn.textContent = '+ Free Test Fee';
+    btn.textContent = '+ Test SOL';
   }
 }
 
@@ -888,13 +864,13 @@ async function signDevnetMemoReceipt() {
   if (!state.data) return;
   if (!state.wallet) {
     openWalletModal();
-    showToast('Connect a free Solana wallet to try ($0)');
+    showToast('Connect a free Solana wallet to save your test receipt');
     return;
   }
   showError('');
   const btn = document.getElementById('freePrimaryBtn');
   btn.disabled = true;
-  btn.textContent = 'Saving Free Receipt...';
+  btn.textContent = 'Saving Receipt...';
   try {
     const web3 = await import('https://esm.sh/@solana/web3.js@1.95.8');
     const conn = new web3.Connection(DEVNET_RPC, 'confirmed');
@@ -912,52 +888,16 @@ async function signDevnetMemoReceipt() {
 
     const box = document.getElementById('txResultBox');
     box.innerHTML = `
-      <div class="pos" style="font-weight:700">✓ FREE TEST RECEIPT SAVED ON SOLANA</div>
+      <div class="pos" style="font-weight:700">✓ FREE TEST RECEIPT SAVED ON SOLANA DEVNET</div>
       <div style="margin-top:4px">Tx: ${escHtml(sig)}</div>
       <div style="margin-top:6px"><a href="https://solscan.io/tx/${encodeURIComponent(sig)}?cluster=devnet" target="_blank" rel="noopener noreferrer">Verify Receipt on Solscan ↗</a></div>`;
     box.hidden = false;
-    document.getElementById('stepper2')?.classList.add('done');
     showToast('Free test receipt saved on Solana!');
   } catch (err) {
     showError(`Test Receipt: ${err.message}`);
   } finally {
     btn.disabled = false;
     updateWalletUi();
-  }
-}
-
-let quoteSeq = 0;
-async function autoFetchLiveCheckoutQuote() {
-  if (!state.data) return;
-  const seq = ++quoteSeq;
-  const getEl = document.getElementById('receiptGetTokens');
-  const routeEl = document.getElementById('receiptRoute');
-  if (!getEl) return;
-
-  const asset = state.data.asset;
-  const buyAmt = getEffectiveBuyAmountUsd();
-  getEl.textContent = 'Fetching live rate...';
-
-  try {
-    const qs = new URLSearchParams({
-      outputMint: asset.mint,
-      amountUsd: String(buyAmt),
-      slippageBps: '50'
-    });
-    const res = await fetch(`/api/jupiter-quote?${qs}`);
-    const q = await res.json();
-    if (seq !== quoteSeq) return;
-    if (!res.ok) throw new Error(q.error || 'Quote unavailable');
-    const outTokens = (Number(q.outAmount) / 10 ** asset.decimals).toFixed(asset.decimals >= 8 ? 5 : 4);
-    const dexes = [...new Set((q.routePlan || []).map((r) => r.dex))].slice(0, 2).join(' → ') || 'Jupiter';
-    const impact = (Number(q.priceImpactPct || 0) * 100).toFixed(2);
-    getEl.textContent = `~${outTokens} ${asset.symbol} (${asset.category})`;
-    if (routeEl) routeEl.textContent = `<1s · ${dexes} · ${impact}% impact`;
-  } catch {
-    if (seq !== quoteSeq) return;
-    const est = asset.dexPriceUsd > 0 ? (buyAmt / asset.dexPriceUsd).toFixed(4) : '—';
-    getEl.textContent = `~${est} ${asset.symbol}`;
-    if (routeEl) routeEl.textContent = '<1s · Jupiter Best Route';
   }
 }
 
@@ -996,35 +936,35 @@ async function checkMainnetUsdcPreflight(pubkey, neededUsd) {
   }
 }
 
-async function executeDirectJupiterSwap() {
+async function executeWalletJupiterSwap() {
   if (!state.data) return;
   if (!state.wallet) {
     openWalletModal();
-    showToast('Connect your Solana wallet first (Step 1)');
+    showToast('Connect your Solana wallet to swap USDC directly');
     return;
   }
-  showError('');
   const asset = state.data.asset;
-  const buyAmt = getEffectiveBuyAmountUsd();
-  const btn = document.getElementById('executeSwapBtn');
-  const box = document.getElementById('jupiterQuoteBox');
+  const buyAmt = state.data.input.amountUsd;
+  const btn = document.getElementById('walletSwapBtn');
+  const box = document.getElementById('walletSwapStatus');
+  if (!btn || !box) return;
+
   btn.disabled = true;
   btn.textContent = 'Checking Wallet Balance...';
+  box.hidden = true;
+
   try {
     const pre = await checkMainnetUsdcPreflight(state.wallet.pubkey, buyAmt);
     if (pre.checked && (!pre.enoughUsdc || !pre.enoughSol)) {
       const missing = [];
-      if (!pre.enoughUsdc) missing.push(`${fmtUsd(buyAmt)} USDC (you have ${fmtUsd(pre.usdc)})`);
-      if (!pre.enoughSol) missing.push(`~0.002 SOL for network fee (you have ${pre.sol.toFixed(4)} SOL)`);
-      box.innerHTML = `
-        <div class="warn mono" style="font-weight:700">INSUFFICIENT MAINNET BALANCE FOR DIRECT SWAP</div>
-        <div class="muted mono tiny" style="margin-top:4px">Needed: ${escHtml(missing.join(' + '))}.</div>
-        <div class="mono tiny" style="margin-top:6px">Tip: Click <strong>"Save Free Test Receipt (Devnet)"</strong> below to test Solana with $0 real money, or click <strong>"Buy on Jupiter ↗"</strong> to swap with any token you hold.</div>`;
+      if (!pre.enoughUsdc) missing.push(`${fmtUsd(buyAmt)} USDC (have ${fmtUsd(pre.usdc)})`);
+      if (!pre.enoughSol) missing.push(`~0.002 SOL fee (have ${pre.sol.toFixed(4)} SOL)`);
+      box.innerHTML = `<span class="warn">Insufficient Mainnet balance: need ${escHtml(missing.join(' + '))}. Use "Buy Directly on Jupiter ↗" to pay with any token, or test free with "Free Test Receipt ($0)".</span>`;
       box.hidden = false;
       return;
     }
 
-    btn.textContent = `Preparing ${asset.symbol} Order...`;
+    btn.textContent = `Building ${asset.symbol} Swap...`;
     const res = await fetch('/api/jupiter-swap', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -1047,7 +987,7 @@ async function executeDirectJupiterSwap() {
       const acct = state.wallet.standardAccount;
       const signSend = sw.features['solana:signAndSendTransaction'];
       if (!signSend?.signAndSendTransaction) {
-        throw new Error(`${sw.name} does not support direct Mainnet signAndSendTransaction — click "Buy on Jupiter ↗"`);
+        throw new Error(`${sw.name} does not support direct signAndSendTransaction — use "Buy Directly on Jupiter ↗"`);
       }
       const [out] = await signSend.signAndSendTransaction({
         transaction: rawBytes,
@@ -1063,18 +1003,15 @@ async function executeDirectJupiterSwap() {
     }
 
     const outTokens = (Number(data.outAmount) / 10 ** asset.decimals).toFixed(asset.decimals >= 8 ? 5 : 4);
-    box.innerHTML = `
-      <div class="pos mono" style="font-weight:700">✓ ORDER SUBMITTED ON SOLANA MAINNET</div>
-      <div class="mono" style="margin-top:4px">${fmtUsd(buyAmt)} USDC → ~${escHtml(outTokens)} ${escHtml(asset.symbol)}</div>
-      <div class="mono tiny" style="margin-top:6px"><a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener noreferrer">View Transaction on Solscan ↗</a></div>`;
+    box.innerHTML = `<span class="pos">✓ Order submitted: ${fmtUsd(buyAmt)} USDC → ~${escHtml(outTokens)} ${escHtml(asset.symbol)} · <a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">Solscan ↗</a></span>`;
     box.hidden = false;
     showToast(`Bought ${asset.symbol} on Solana!`);
   } catch (err) {
-    box.innerHTML = `<div class="neg mono">${escHtml(err.message)}</div>`;
+    box.innerHTML = `<span class="neg">${escHtml(err.message)}</span>`;
     box.hidden = false;
   } finally {
     btn.disabled = false;
-    updateBuyScopeUi();
+    btn.textContent = `Swap ${fmtUsd(buyAmt, buyAmt % 1 ? 2 : 0)} USDC → ${asset.symbol} in Wallet`;
   }
 }
 
@@ -1268,103 +1205,8 @@ function openShareModal() {
   }
 }
 
-// Event Listeners
-document.querySelectorAll('[data-profile]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const pid = btn.dataset.profile;
-    const prof = PROFILES[pid];
-    if (!prof) return;
-    state.profile = pid;
-    state.item = prof.items[0].id;
-    state.amount = prof.items[0].amount;
-    state.freq = prof.items[0].freq;
-    state.asset = prof.defaultAsset;
-    state.buyScope = 'single';
-    syncControls();
-    runComparison();
-  });
-});
-
-let inputDebounce = null;
-document.getElementById('amountInput').addEventListener('input', (e) => {
-  const v = Number(e.target.value);
-  if (!Number.isFinite(v) || v < 1) return;
-  state.amount = Number(Math.min(10_000_000, v).toFixed(2));
-  state.item = 'custom';
-  renderPresets();
-  if (inputDebounce) clearTimeout(inputDebounce);
-  inputDebounce = setTimeout(runComparison, 300);
-});
-
-document.getElementById('amountInput').addEventListener('blur', (e) => {
-  const v = Number(e.target.value);
-  if (!Number.isFinite(v) || v < 1) {
-    e.target.value = state.amount;
-  } else {
-    state.amount = Number(Math.min(10_000_000, v).toFixed(2));
-    e.target.value = state.amount;
-  }
-});
-
-document.querySelectorAll('[data-freq]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    state.freq = btn.dataset.freq;
-    syncControls();
-    runComparison();
-  });
-});
-
-document.querySelectorAll('[data-horizon]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    state.horizon = btn.dataset.horizon;
-    syncControls();
-    runComparison();
-  });
-});
-
-document.querySelectorAll('[data-buy-scope]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    state.buyScope = btn.dataset.buyScope;
-    updateBuyScopeUi();
-  });
-});
-
-document.getElementById('btn-open-blink')?.addEventListener('click', openBlinkModal);
-document.getElementById('stepOpenBlinkBtn')?.addEventListener('click', openBlinkModal);
-document.getElementById('blink-modal-close')?.addEventListener('click', () => {
-  document.getElementById('blink-modal').hidden = true;
-});
-document.getElementById('blink-modal')?.addEventListener('click', (e) => {
-  if (e.target.id === 'blink-modal') document.getElementById('blink-modal').hidden = true;
-});
-document.getElementById('blinkCopyActionBtn')?.addEventListener('click', async () => {
-  const linkToCopy = isLocalOrigin()
-    ? window.location.href
-    : `https://dial.to/?action=solana-action:${encodeURIComponent(buildActionApiUrl())}`;
-  await navigator.clipboard.writeText(linkToCopy);
-  showToast('Copied shareable Blink link!');
-});
-
-document.getElementById('copyShareLinkBtn')?.addEventListener('click', async () => {
-  await navigator.clipboard.writeText(window.location.href);
-  showToast('Copied shareable comparison link!');
-});
-
-document.querySelectorAll('[data-action-mode]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('[data-action-mode]').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    const isFree = btn.dataset.actionMode === 'free';
-    document.getElementById('modeFreePanel').hidden = !isFree;
-    document.getElementById('modeBuyPanel').hidden = isFree;
-    if (!isFree) autoFetchLiveCheckoutQuote();
-  });
-});
-
-let preswapSeq = 0;
-function statusClass(s) {
-  return s === 'GOOD' ? 'pos' : s === 'RISK' ? 'neg' : 'warn';
-}
+// Pre-Swap Token Check (Builder Kit 4-Card Layout)
+let preswapAbort = null;
 
 function render7dSparklineSvg(spark) {
   const host = document.getElementById('psSparklineHost');
@@ -1399,18 +1241,13 @@ function render7dSparklineSvg(spark) {
   </svg>`;
 }
 
-function fmtCompactCount(n) {
-  if (n == null || !Number.isFinite(Number(n))) return '—';
-  const v = Number(n);
-  if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
-  if (v >= 1e3) return `${(v / 1e3).toFixed(2)}K`;
-  return String(v);
-}
-
-async function runPreSwapCheck(mint, isCurrentAsset = false) {
+async function runPreSwapCheck(mint) {
   const clean = String(mint || '').trim();
   if (!clean) return;
-  const seq = ++preswapSeq;
+  if (preswapAbort) preswapAbort.abort();
+  preswapAbort = new AbortController();
+  const signal = preswapAbort.signal;
+
   const errBox = document.getElementById('preswapErrorBox');
   const badge = document.getElementById('preswapVerdictBadge');
   const input = document.getElementById('preswapMintInput');
@@ -1426,22 +1263,16 @@ async function runPreSwapCheck(mint, isCurrentAsset = false) {
   });
 
   try {
-    const res = await fetch(`/api/token-check?mint=${encodeURIComponent(clean)}`);
+    const res = await fetch(`/api/token-check?mint=${encodeURIComponent(clean)}`, { signal });
     const rawText = await res.text();
     let r;
     try {
       r = JSON.parse(rawText);
     } catch {
-      throw new Error(
-        res.status === 404
-          ? 'Route /api/token-check not loaded yet — restart node server.mjs (Ctrl+C, then node server.mjs)'
-          : `Server returned HTTP ${res.status}`
-      );
+      throw new Error(`Server returned HTTP ${res.status}`);
     }
-    if (seq !== preswapSeq) return;
     if (!res.ok) throw new Error(r.error || `HTTP ${res.status}`);
 
-    // Header Row (Builder Kit style)
     const icon = document.getElementById('preswapIcon');
     if (icon) {
       if (r.imageUrl) {
@@ -1522,7 +1353,8 @@ async function runPreSwapCheck(mint, isCurrentAsset = false) {
     document.getElementById('psLiquidityVal').textContent = fmtCompactUsd(r.liquidity.totalTopPoolsUsd);
     document.getElementById('psVol24h').textContent = fmtCompactUsd(r.liquidity.volume24hUsd);
     document.getElementById('psIssuerNote').textContent = r.issuerNote;
-    document.getElementById('psShortMint').textContent = `${r.mint.slice(0, 4)}...${r.mint.slice(-4)}`;
+    const solLink = document.getElementById('psSolscanLink');
+    if (solLink) solLink.href = r.solscanUrl;
     document.getElementById('psGeckoLink').href = r.geckoTerminalUrl;
     const cgLink = document.getElementById('psCgLink');
     if (r.coingeckoUrl) {
@@ -1538,7 +1370,7 @@ async function runPreSwapCheck(mint, isCurrentAsset = false) {
       jupLink.textContent = `Buy ${r.symbol} Directly on Jupiter ↗`;
     }
   } catch (err) {
-    if (seq !== preswapSeq) return;
+    if (err?.name === 'AbortError') return;
     if (errBox) {
       errBox.textContent = err.message;
       errBox.hidden = false;
@@ -1550,52 +1382,116 @@ async function runPreSwapCheck(mint, isCurrentAsset = false) {
   }
 }
 
+// Event Listeners
+document.querySelectorAll('[data-profile]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const pid = btn.dataset.profile;
+    const prof = PROFILES[pid];
+    if (!prof) return;
+    state.profile = pid;
+    state.item = prof.items[0].id;
+    state.amount = prof.items[0].amount;
+    state.freq = prof.items[0].freq;
+    state.asset = prof.defaultAsset;
+    syncControls();
+    runComparison();
+  });
+});
+
+let inputDebounce = null;
+document.getElementById('amountInput')?.addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  if (!Number.isFinite(v) || v < 1) return;
+  state.amount = Number(Math.min(10_000_000, v).toFixed(2));
+  state.item = 'custom';
+  renderPresets();
+  if (inputDebounce) clearTimeout(inputDebounce);
+  inputDebounce = setTimeout(runComparison, 300);
+});
+
+document.getElementById('amountInput')?.addEventListener('blur', (e) => {
+  const v = Number(e.target.value);
+  if (!Number.isFinite(v) || v < 1) {
+    e.target.value = state.amount;
+  } else {
+    state.amount = Number(Math.min(10_000_000, v).toFixed(2));
+    e.target.value = state.amount;
+  }
+});
+
+document.querySelectorAll('[data-freq]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.freq = btn.dataset.freq;
+    syncControls();
+    runComparison();
+  });
+});
+
+document.querySelectorAll('[data-horizon]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.horizon = btn.dataset.horizon;
+    syncControls();
+    runComparison();
+  });
+});
+
 document.getElementById('preswapCheckBtn')?.addEventListener('click', () => {
   const val = document.getElementById('preswapMintInput')?.value;
-  runPreSwapCheck(val, false);
+  runPreSwapCheck(val);
 });
 document.getElementById('preswapMintInput')?.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
-    runPreSwapCheck(e.target.value, false);
+    runPreSwapCheck(e.target.value);
   }
 });
-document.getElementById('preswapCurrentBtn')?.addEventListener('click', () => {
-  if (state.data?.asset?.mint) runPreSwapCheck(state.data.asset.mint, true);
-});
 document.querySelectorAll('[data-quick-mint]').forEach((btn) => {
-  btn.addEventListener('click', () => runPreSwapCheck(btn.dataset.quickMint, false));
+  btn.addEventListener('click', () => runPreSwapCheck(btn.dataset.quickMint));
 });
 
-document.getElementById('btn-share-x').addEventListener('click', openShareModal);
+document.getElementById('btn-open-blink')?.addEventListener('click', openBlinkModal);
+document.getElementById('stepOpenBlinkBtn')?.addEventListener('click', openBlinkModal);
+document.getElementById('blink-modal-close')?.addEventListener('click', () => {
+  document.getElementById('blink-modal').hidden = true;
+});
+document.getElementById('blink-modal')?.addEventListener('click', (e) => {
+  if (e.target.id === 'blink-modal') document.getElementById('blink-modal').hidden = true;
+});
+document.getElementById('blinkCopyActionBtn')?.addEventListener('click', () => {
+  const linkToCopy = isLocalOrigin()
+    ? window.location.href
+    : `https://dial.to/?action=solana-action:${encodeURIComponent(buildActionApiUrl())}`;
+  copyTextSafe(linkToCopy, 'Copied shareable Blink link!');
+});
+
+document.getElementById('btn-share-x')?.addEventListener('click', openShareModal);
 document.getElementById('stepShareXBtn')?.addEventListener('click', openShareModal);
 document.getElementById('thumbPreviewBtn')?.addEventListener('click', openShareModal);
-document.getElementById('connectWalletBtn').addEventListener('click', openWalletModal);
+document.getElementById('connectWalletBtn')?.addEventListener('click', openWalletModal);
 document.getElementById('pfConnectBtn')?.addEventListener('click', openWalletModal);
 document.getElementById('pfRefreshBtn')?.addEventListener('click', () => fetchConnectedWalletBalances());
-document.getElementById('disconnectWalletBtn').addEventListener('click', disconnectWallet);
-document.getElementById('walletAddrBtn').addEventListener('click', async () => {
+document.getElementById('disconnectWalletBtn')?.addEventListener('click', disconnectWallet);
+document.getElementById('walletAddrBtn')?.addEventListener('click', () => {
   if (!state.wallet) return;
-  await navigator.clipboard.writeText(state.wallet.pubkey);
-  showToast('Wallet address copied');
+  copyTextSafe(state.wallet.pubkey, 'Wallet address copied');
 });
 document.getElementById('freePrimaryBtn')?.addEventListener('click', signDevnetMemoReceipt);
 document.getElementById('airdropDevnetBtn')?.addEventListener('click', requestDevnetAirdrop);
-document.getElementById('executeSwapBtn')?.addEventListener('click', executeDirectJupiterSwap);
+document.getElementById('walletSwapBtn')?.addEventListener('click', executeWalletJupiterSwap);
 
-document.getElementById('wallet-modal-close').addEventListener('click', () => {
+document.getElementById('wallet-modal-close')?.addEventListener('click', () => {
   document.getElementById('wallet-modal').hidden = true;
 });
-document.getElementById('wallet-modal').addEventListener('click', (e) => {
+document.getElementById('wallet-modal')?.addEventListener('click', (e) => {
   if (e.target.id === 'wallet-modal') document.getElementById('wallet-modal').hidden = true;
 });
-document.getElementById('card-modal').addEventListener('click', (e) => {
+document.getElementById('card-modal')?.addEventListener('click', (e) => {
   if (e.target.id === 'card-modal') document.getElementById('card-modal').hidden = true;
 });
-document.getElementById('modal-close').addEventListener('click', () => {
+document.getElementById('modal-close')?.addEventListener('click', () => {
   document.getElementById('card-modal').hidden = true;
 });
-document.getElementById('modal-copy-png').addEventListener('click', async (e) => {
+document.getElementById('modal-copy-png')?.addEventListener('click', async (e) => {
   const btn = e.currentTarget;
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': renderPngBlob() })]);
@@ -1605,8 +1501,8 @@ document.getElementById('modal-copy-png').addEventListener('click', async (e) =>
     downloadPng();
   }
 });
-document.getElementById('modal-download-png').addEventListener('click', downloadPng);
-document.getElementById('modal-open-x').addEventListener('click', () => {
+document.getElementById('modal-download-png')?.addEventListener('click', downloadPng);
+document.getElementById('modal-open-x')?.addEventListener('click', () => {
   if (!state.data) return;
   const d = state.data;
   const retSign = d.solanaColumn.returnPct >= 0 ? '+' : '';

@@ -1,8 +1,9 @@
 import { evaluateComparison } from '../lib/compareEngine.mjs';
+import { checkRateLimit } from '../lib/rateLimit.mjs';
 
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=45, stale-while-revalidate=120');
 
   if (req.method !== 'GET') {
     res.statusCode = 405;
@@ -10,8 +11,23 @@ export default async function handler(req, res) {
     return;
   }
 
+  if (checkRateLimit(req, 'compare', 90)) {
+    res.statusCode = 429;
+    res.setHeader('Retry-After', '60');
+    res.end(JSON.stringify({ error: 'Rate limit exceeded. Please wait a moment.' }));
+    return;
+  }
+
+  let url;
   try {
-    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ error: 'Malformed request URL' }));
+    return;
+  }
+
+  try {
     const q = url.searchParams;
     const result = await evaluateComparison({
       profileId: q.get('profile') || 'gear',
@@ -24,7 +40,7 @@ export default async function handler(req, res) {
     res.statusCode = 200;
     res.end(JSON.stringify(result));
   } catch (err) {
-    res.statusCode = 502;
-    res.end(JSON.stringify({ error: err?.message || 'Comparison engine error' }));
+    res.statusCode = 503;
+    res.end(JSON.stringify({ error: 'Market data feed temporarily unavailable' }));
   }
 }

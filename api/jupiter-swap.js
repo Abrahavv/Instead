@@ -1,11 +1,31 @@
 import { buildJupiterSwapTransaction, isAllowedMint } from '../lib/jupiter.mjs';
+import { isValidSolanaAddress } from '../lib/preSwapCheck.mjs';
+import { checkRateLimit } from '../lib/rateLimit.mjs';
+
+const MAX_BODY_BYTES = 8192;
 
 async function readJsonBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let totalBytes = 0;
+  for await (const chunk of req) {
+    totalBytes += chunk.length;
+    if (totalBytes > MAX_BODY_BYTES) {
+      const err = new Error('Payload Too Large');
+      err.statusCode = 413;
+      throw err;
+    }
+    chunks.push(chunk);
+  }
   const raw = Buffer.concat(chunks).toString('utf8');
-  return raw ? JSON.parse(raw) : {};
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    const err = new Error('Malformed JSON body');
+    err.statusCode = 400;
+    throw err;
+  }
 }
 
 export default async function handler(req, res) {
@@ -18,19 +38,27 @@ export default async function handler(req, res) {
     return;
   }
 
+  if (checkRateLimit(req, 'jupiter-swap', 30)) {
+    res.statusCode = 429;
+    res.setHeader('Retry-After', '60');
+    res.end(JSON.stringify({ error: 'Rate limit exceeded. Please wait a moment.' }));
+    return;
+  }
+
   try {
     const body = await readJsonBody(req);
     const outputMint = String(body?.outputMint || '').trim();
     const userPublicKey = String(body?.userPublicKey || '').trim();
     const amountUsd = Number(body?.amountUsd || 0);
-    const slippageBps = Math.max(10, Math.min(300, Number(body?.slippageBps || 50)));
+    const rawSlippage = Number(body?.slippageBps || 50);
+    const slippageBps = Number.isFinite(rawSlippage) ? Math.max(10, Math.min(300, Math.round(rawSlippage))) : 50;
 
     if (!isAllowedMint(outputMint)) {
       res.statusCode = 403;
       res.end(JSON.stringify({ error: 'Output mint is not in Instead verified RWA allowlist' }));
       return;
     }
-    if (!userPublicKey || userPublicKey.length < 32 || userPublicKey.length > 44) {
+    if (!isValidSolanaAddress(userPublicKey)) {
       res.statusCode = 400;
       res.end(JSON.stringify({ error: 'Valid Solana wallet public key is required' }));
       return;
@@ -52,7 +80,7 @@ export default async function handler(req, res) {
     res.statusCode = 200;
     res.end(JSON.stringify(swap));
   } catch (err) {
-    res.statusCode = 502;
-    res.end(JSON.stringify({ error: err?.message || 'Jupiter swap build failed' }));
+    res.statusCode = err?.statusCode || 502;
+    res.end(JSON.stringify({ error: err?.statusCode ? err.message : 'Jupiter swap build failed' }));
   }
 }

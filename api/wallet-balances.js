@@ -1,5 +1,6 @@
 import { ASSETS, USDC_MINT } from '../lib/catalog.mjs';
 import { isValidSolanaAddress } from '../lib/preSwapCheck.mjs';
+import { checkRateLimit } from '../lib/rateLimit.mjs';
 
 const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const TOKEN_2022_PROGRAM_ID = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
@@ -9,6 +10,21 @@ const MAINNET_RPCS = [
   'https://solana-rpc.publicnode.com',
   'https://api.mainnet-beta.solana.com'
 ].filter(Boolean);
+
+function atomicToExactNumber(rawAmountStr, decimals, displayScale = 6) {
+  try {
+    const amt = BigInt(rawAmountStr || '0');
+    if (amt <= 0n) return 0;
+    const dec = BigInt(Math.max(0, Number(decimals || 0)));
+    const divisor = 10n ** dec;
+    const whole = amt / divisor;
+    const rem = amt % divisor;
+    const fracStr = rem.toString().padStart(Number(dec), '0').slice(0, displayScale);
+    return Number(fracStr ? `${whole}.${fracStr}` : `${whole}`);
+  } catch {
+    return 0;
+  }
+}
 
 async function rpcCall(rpcUrl, method, params) {
   const controller = new AbortController();
@@ -47,27 +63,39 @@ async function fetchBalancesFromRpc(wallet) {
         rpcCall(rpcUrl, 'getBalance', [wallet])
       ]);
 
-      const byMint = {};
+      // Sum exact atomic BigInt balances per mint to avoid IEEE-754 drift
+      const atomicByMint = new Map();
       const allAccounts = [...(splRes?.value || []), ...(t22Res?.value || [])];
       for (const acc of allAccounts) {
         const info = acc?.account?.data?.parsed?.info;
         const mint = info?.mint;
-        const amt = Number(info?.tokenAmount?.uiAmount || 0);
-        if (!mint) continue;
-        byMint[mint] = (byMint[mint] || 0) + amt;
+        const ta = info?.tokenAmount;
+        if (!mint || !ta?.amount) continue;
+        const prev = atomicByMint.get(mint) || { amount: 0n, decimals: Number(ta.decimals || 0) };
+        prev.amount += BigInt(ta.amount);
+        atomicByMint.set(mint, prev);
       }
 
       const tracked = {};
       for (const a of ASSETS) {
-        tracked[a.mint] = Number((byMint[a.mint] || 0).toFixed(a.decimals >= 8 ? 6 : 4));
+        const entry = atomicByMint.get(a.mint);
+        tracked[a.mint] = entry
+          ? atomicToExactNumber(entry.amount.toString(), entry.decimals, a.decimals >= 8 ? 6 : 4)
+          : 0;
       }
+
+      const usdcEntry = atomicByMint.get(USDC_MINT);
+      const usdcBalance = usdcEntry
+        ? atomicToExactNumber(usdcEntry.amount.toString(), usdcEntry.decimals, 2)
+        : 0;
+      const solBalance = atomicToExactNumber(String(solRes?.value || 0), 9, 5);
 
       return {
         wallet,
-        solBalance: Number(((solRes?.value || 0) / 1e9).toFixed(5)),
-        usdcBalance: Number((byMint[USDC_MINT] || 0).toFixed(2)),
+        solBalance,
+        usdcBalance,
         trackedByMint: tracked,
-        allByMint: byMint
+        atomicByMint
       };
     } catch (e) {
       lastErr = e.message;
@@ -86,7 +114,22 @@ export default async function handler(req, res) {
     return;
   }
 
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  if (checkRateLimit(req, 'wallet-balances', 45)) {
+    res.statusCode = 429;
+    res.setHeader('Retry-After', '60');
+    res.end(JSON.stringify({ error: 'Rate limit exceeded. Please wait a moment.' }));
+    return;
+  }
+
+  let url;
+  try {
+    url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ error: 'Malformed request URL' }));
+    return;
+  }
+
   const wallet = (url.searchParams.get('wallet') || '').trim();
   const extraMint = (url.searchParams.get('mint') || '').trim();
 
@@ -100,7 +143,8 @@ export default async function handler(req, res) {
     const data = await fetchBalancesFromRpc(wallet);
     const balances = { ...data.trackedByMint };
     if (extraMint && isValidSolanaAddress(extraMint)) {
-      balances[extraMint] = Number((data.allByMint[extraMint] || 0).toFixed(6));
+      const e = data.atomicByMint.get(extraMint);
+      balances[extraMint] = e ? atomicToExactNumber(e.amount.toString(), e.decimals, 6) : 0;
     }
     res.statusCode = 200;
     res.end(
@@ -111,8 +155,8 @@ export default async function handler(req, res) {
         balances
       })
     );
-  } catch (err) {
+  } catch {
     res.statusCode = 502;
-    res.end(JSON.stringify({ error: err?.message || 'Could not fetch wallet balances' }));
+    res.end(JSON.stringify({ error: 'Could not fetch Solana Mainnet balances' }));
   }
 }

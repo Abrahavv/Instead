@@ -1,26 +1,5 @@
 import { runPreSwapTokenCheck, isValidSolanaAddress } from '../lib/preSwapCheck.mjs';
-
-const WINDOW_MS = 60_000;
-const MAX_REQ_PER_MIN = 30;
-const ipHits = new Map();
-
-function isRateLimited(req) {
-  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  const ip = fwd || req.socket?.remoteAddress || 'unknown';
-  const now = Date.now();
-  const rec = ipHits.get(ip);
-  if (!rec || now - rec.start >= WINDOW_MS) {
-    ipHits.set(ip, { start: now, count: 1 });
-    if (ipHits.size > 500) {
-      for (const [k, v] of ipHits) {
-        if (now - v.start >= WINDOW_MS) ipHits.delete(k);
-      }
-    }
-    return false;
-  }
-  rec.count += 1;
-  return rec.count > MAX_REQ_PER_MIN;
-}
+import { checkRateLimit } from '../lib/rateLimit.mjs';
 
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -32,16 +11,23 @@ export default async function handler(req, res) {
     return;
   }
 
-  if (isRateLimited(req)) {
+  if (checkRateLimit(req, 'token-check', 30)) {
     res.statusCode = 429;
     res.setHeader('Retry-After', '60');
     res.end(JSON.stringify({ error: 'Rate limit exceeded (max 30 checks/min). Please wait a moment.' }));
     return;
   }
 
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const mint = (url.searchParams.get('mint') || '').trim();
+  let url;
+  try {
+    url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ error: 'Malformed request URL' }));
+    return;
+  }
 
+  const mint = (url.searchParams.get('mint') || '').trim();
   if (!isValidSolanaAddress(mint)) {
     res.statusCode = 400;
     res.end(JSON.stringify({ error: 'Invalid Solana token address (expected 32–44 base58 characters)' }));
@@ -54,6 +40,6 @@ export default async function handler(req, res) {
     res.end(JSON.stringify(report));
   } catch (err) {
     res.statusCode = 502;
-    res.end(JSON.stringify({ error: err?.message || 'Pre-swap check failed' }));
+    res.end(JSON.stringify({ error: /not found|valid/i.test(err?.message || '') ? err.message : 'Pre-swap check failed' }));
   }
 }

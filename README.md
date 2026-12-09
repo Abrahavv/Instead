@@ -27,8 +27,8 @@
 # 1. Configure environment (COINGECKO_API_KEY stays strictly server-side)
 cp .env.example .env
 
-# 2. Run the 8-suite automated verification (dedup math, zero-$100-cliff, cent conservation,
-#    Pre-Swap 4-endpoint check, Poster SVG card, Jupiter allowlist 403, Solana Blink, anti-leak scan)
+# 2. Run the 10-suite automated verification (BigInt math, UTC dedup, quote_token OHLCV parity,
+#    bounded LRU & rate limits, security headers, Poster SVG card, Jupiter allowlist 403, Solana Blink, anti-leak scan)
 node tests/verify.mjs
 
 # 3. Launch the zero-build server (0 npm install required)
@@ -86,7 +86,7 @@ flowchart LR
 
 ## 3. How CoinGecko API is Used
 
-All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko.mjs) and [`lib/preSwapCheck.mjs`](lib/preSwapCheck.mjs) with `x-cg-pro-api-key` read from environment variables (zero client leaks), protected by singleflight coalescing, tiered in-memory TTL caches (`60s` live / `60s` Pre-Swap / `10m` token info / `6h` historical), `45s` Vercel Edge CDN caching (`stale-while-revalidate=120`), and a `30 req/min` per-IP rate limiter on `/api/token-check`:
+All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko.mjs) and [`lib/preSwapCheck.mjs`](lib/preSwapCheck.mjs) with `x-cg-pro-api-key` read from environment variables (zero client leaks), protected by HTTP `429` exponential backoff with jitter, singleflight coalescing, bounded LRU in-memory TTL caches (`200` max entries · `60s` live / `60s` Pre-Swap / `10m` token info / `6h` historical), `45s` Vercel Edge CDN caching (`stale-while-revalidate=120`), and bounded FIFO per-IP rate limiting ([`lib/rateLimit.mjs`](lib/rateLimit.mjs)) across all API endpoints:
 
 1. **Historical Prices (`/coins/{id}/market_chart?days=365|1095|1825&interval=daily`):** Deduplicated to 1 unique point per UTC calendar day to compute exact one-time and recurring DCA (`daily` / `weekly` / `monthly`) backtests. Newer tokenized stocks (`xStocks`) auto-clamp honestly to their exact CoinGecko launch date — zero fabricated numbers.
 2. **Solana Onchain Multi-Token Prices & Top Pools (`/onchain/networks/solana/tokens/multi/{mints}?include=top_pools`):** Fetches live Solana DEX prices, official token icons, 24h volumes, and primary pool liquidity reserves for all 5 verified assets.
@@ -111,7 +111,7 @@ All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko
 - **Live SPL + Token-2022 Wallet Portfolio (`/api/wallet-balances`):** Queries both `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` and `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb` on Solana Mainnet to display exact user holdings + USD value in real time.
 - **Native Solana Action / Blink (`/api/actions/instead` + `public/actions.json`):** Full Actions v2.1 CORS headers, live `GET` metadata, zero-dependency `POST` unsigned Solana Memo transaction serializer, and an in-app **Interactive Blink Simulator** testable locally or on `dial.to` once deployed.
 - **Free Test Receipt (Solana Devnet Memo Program):** Allows any beginner or judge with `$0` mainnet funds to seal the canonical SHA-256 comparison digest onto `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr` with a 1-click `+ Test SOL` faucet helper and Solscan Devnet verification link.
-- **Jupiter Mainnet Integration:** Direct 1-click `Buy on Jupiter ↗` links (`https://jup.ag/swap/USDC-<mint>`) + allowlisted `/api/jupiter-quote` & `/api/jupiter-swap` endpoints (`403` on unverified mints).
+- **Jupiter Mainnet Integration:** Direct 1-click `Buy Directly on Jupiter ↗` links (`https://jup.ag/swap/USDC-<mint>`) + in-app `Swap USDC in Wallet` button backed by allowlisted `/api/jupiter-quote` & `/api/jupiter-swap` endpoints (`403` on unverified mints).
 
 ---
 
@@ -121,7 +121,7 @@ All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko
 
 | Capability | Built & Tested | Roadmap | Status Today |
 | :--- | :---: | :---: | :--- |
-| **3 Human Profiles + 5 Verified Solana Assets + Cent-Exact Net-of-Cost Math** | ● | — | ✅ Verified across 8 automated suites (`node tests/verify.mjs`) |
+| **3 Human Profiles + 5 Verified Solana Assets + BigInt Cent-Exact Net-of-Cost Math** | ● | — | ✅ Verified across 10 automated suites (`node tests/verify.mjs`) |
 | **4-Card Builder-Kit Pre-Swap Token Check + 7-Day OHLCV Sparkline** | ● | — | ✅ Live for any Solana token address via 5 CoinGecko onchain endpoints |
 | **Dedicated `My Solana RWA Portfolio` (SPL + Token-2022 Live Balances)** | ● | — | ✅ Auto-loads live wallet holdings + USDC + SOL on connect |
 | **1200×630 Poster X Card (`/api/card.svg`) + 1-Click PNG Copy** | ● | — | ✅ Embedded full-color artwork, savings badge & live CoinGecko curve |
@@ -149,11 +149,12 @@ Instead/
 │   ├── catalog.mjs          # 3 human profiles + 5 verified Solana SPL/Token-2022 mints
 │   ├── coingecko.mjs        # Server-side CoinGecko Analyst REST client + UTC day dedup + cache
 │   ├── compareEngine.mjs    # Cent-exact net-of-cost math, US market clock & SHA-256 digest
-│   ├── preSwapCheck.mjs     # 4-endpoint onchain safety analyzer + 7d pool OHLCV sparkline
+│   ├── preSwapCheck.mjs     # 4-endpoint onchain safety analyzer + quote-aware 7d pool OHLCV sparkline
+│   ├── rateLimit.mjs        # Bounded FIFO per-IP rate limiter across API routes
 │   ├── jupiter.mjs          # Allowlisted Jupiter quote & swap client
 │   └── card.mjs             # Pure SVG 1200x630 Poster X Card renderer with embedded PNGs
 ├── tests/
-│   └── verify.mjs           # 8-suite E2E automated verification (math, dedup, Pre-Swap, Blink, security)
+│   └── verify.mjs           # 10-suite E2E automated verification (math, dedup, quote_token, security, Blink)
 └── public/
     ├── index.html           # Single-screen consumer UI + 4-card Pre-Swap Check + Portfolio + Blink Modal
     ├── style.css            # Aevo obsidian design system (#07080a) + vibrant semantic accents

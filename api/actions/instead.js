@@ -3,6 +3,7 @@ import { MEMO_PROGRAM_ID } from '../../lib/catalog.mjs';
 
 const DEVNET_RPC = process.env.SOLANA_DEVNET_RPC_URL || 'https://api.devnet.solana.com';
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const MAX_BODY_BYTES = 8192;
 
 const ACTIONS_CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -116,9 +117,25 @@ async function fetchLatestDevnetBlockhash() {
 async function readJsonBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let totalBytes = 0;
+  for await (const chunk of req) {
+    totalBytes += chunk.length;
+    if (totalBytes > MAX_BODY_BYTES) {
+      const err = new Error('Payload Too Large');
+      err.statusCode = 413;
+      throw err;
+    }
+    chunks.push(chunk);
+  }
   const raw = Buffer.concat(chunks).toString('utf8');
-  return raw ? JSON.parse(raw) : {};
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    const err = new Error('Malformed JSON body');
+    err.statusCode = 400;
+    throw err;
+  }
 }
 
 export default async function handler(req, res) {
@@ -133,7 +150,14 @@ export default async function handler(req, res) {
   const proto = req.headers['x-forwarded-proto'] || 'http';
   const host = req.headers.host || 'localhost:3000';
   const origin = `${proto}://${host}`;
-  const url = new URL(req.url || '/', origin);
+  let url;
+  try {
+    url = new URL(req.url || '/', origin);
+  } catch {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ message: 'Malformed request URL' }));
+    return;
+  }
   const q = url.searchParams;
 
   const params = {
@@ -179,7 +203,7 @@ export default async function handler(req, res) {
             },
             {
               label: 'Seal Custom USD',
-              href: `${origin}/api/actions/instead?profile=gear&amount={amount}&freq=once&asset=${encodeURIComponent(result.asset.id)}&horizon=${encodeURIComponent(result.input.horizon)}`,
+              href: `${origin}/api/actions/instead?profile=${encodeURIComponent(result.input.profileId)}&amount={amount}&freq=once&asset=${encodeURIComponent(result.asset.id)}&horizon=${encodeURIComponent(result.input.horizon)}`,
               parameters: [
                 {
                   name: 'amount',
@@ -231,8 +255,8 @@ export default async function handler(req, res) {
         })
       );
     } catch (err) {
-      res.statusCode = 500;
-      res.end(JSON.stringify({ message: err?.message || 'Failed to build Solana Action transaction' }));
+      res.statusCode = err?.statusCode || 500;
+      res.end(JSON.stringify({ message: err?.statusCode ? err.message : 'Failed to build Solana Action transaction' }));
     }
     return;
   }

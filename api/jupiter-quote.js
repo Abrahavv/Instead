@@ -1,4 +1,5 @@
 import { fetchJupiterQuote, isAllowedMint } from '../lib/jupiter.mjs';
+import { checkRateLimit } from '../lib/rateLimit.mjs';
 
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -10,10 +11,26 @@ export default async function handler(req, res) {
     return;
   }
 
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const outputMint = url.searchParams.get('outputMint') || '';
+  if (checkRateLimit(req, 'jupiter-quote', 60)) {
+    res.statusCode = 429;
+    res.setHeader('Retry-After', '60');
+    res.end(JSON.stringify({ error: 'Rate limit exceeded. Please wait a moment.' }));
+    return;
+  }
+
+  let url;
+  try {
+    url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ error: 'Malformed request URL' }));
+    return;
+  }
+
+  const outputMint = (url.searchParams.get('outputMint') || '').trim();
   const amountUsd = Number(url.searchParams.get('amountUsd') || 0);
-  const slippageBps = Math.max(10, Math.min(300, Number(url.searchParams.get('slippageBps') || 50)));
+  const rawSlippage = Number(url.searchParams.get('slippageBps') || 50);
+  const slippageBps = Number.isFinite(rawSlippage) ? Math.max(10, Math.min(300, Math.round(rawSlippage))) : 50;
 
   if (!isAllowedMint(outputMint)) {
     res.statusCode = 403;
@@ -32,8 +49,8 @@ export default async function handler(req, res) {
     const quote = await fetchJupiterQuote(outputMint, amountAtomic, slippageBps);
     res.statusCode = 200;
     res.end(JSON.stringify(quote));
-  } catch (err) {
+  } catch {
     res.statusCode = 502;
-    res.end(JSON.stringify({ error: err?.message || 'Jupiter quote failed' }));
+    res.end(JSON.stringify({ error: 'Jupiter quote temporarily unavailable' }));
   }
 }
