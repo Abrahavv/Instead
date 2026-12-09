@@ -4,6 +4,7 @@
 
 | | |
 | --- | --- |
+| **Live App** | **[https://insteadsol.vercel.app](https://insteadsol.vercel.app)** · **[Solana Blink Endpoint](https://insteadsol.vercel.app/api/actions/instead)** |
 | **Track** | Long Tail: Consumer Apps with CoinGecko Data |
 | **Built by** | **TargetsFi** (`targetsfi`) |
 | **Coverage** | **3 Human Profiles** (*Micro-Spends*, *Everyday Gear*, *The Lambo Test*) · **5 Verified Solana Assets** (`GLDx`, `NVDAx`, `AAPLx`, `GOOGLx`, `cbBTC`) + **Any Solana Token Address** in Pre-Swap Check |
@@ -33,7 +34,7 @@ node tests/verify.mjs
 
 # 3. Launch the zero-build server (0 npm install required)
 node server.mjs
-# Open http://localhost:3000
+# Open http://localhost:3000 (or test production live at https://insteadsol.vercel.app)
 ```
 
 ### Before vs. After (Generic Crypto Apps vs. Instead)
@@ -179,7 +180,7 @@ Instead/
     ├── app.js               # Pure SVG charts, Wallet Standard, Portfolio, Blink Simulator & PNG export
     ├── actions.json         # Solana Actions root discovery manifest
     ├── robots.txt           # SEO crawl policy (indexes /, protects /api/* from bot quota drain)
-    └── cafe.png / apple.png / lambo.png / Solana.svg / coingeko.svg / xcom.svg
+    └── cafe.png / apple.png / lambo.png / og-card.png / Solana.svg / coingeko.svg / xcom.svg
 ```
 
 ---
@@ -197,10 +198,10 @@ node server.mjs
 
 ```html
 <!-- Everyday Gear: $249 AirPods Pro vs. Owning Apple (AAPLx) on Solana -->
-<img src="http://localhost:3000/api/card.svg?profile=gear&item=airpods&amount=249&asset=AAPLx&horizon=1y" alt="Instead AirPods vs AAPLx" width="1200" height="630" />
+<img src="https://insteadsol.vercel.app/api/card.svg?profile=gear&item=airpods&amount=249&freq=once&asset=AAPLx&horizon=1y" alt="Instead AirPods vs AAPLx" width="1200" height="630" />
 
 <!-- The Lambo Test: $250,000 Lamborghini vs. Owning NVIDIA (NVDAx) on Solana -->
-<img src="http://localhost:3000/api/card.svg?profile=lambo&item=lambo&amount=250000&asset=NVDAx&horizon=3y" alt="Instead Lambo vs NVDAx" width="1200" height="630" />
+<img src="https://insteadsol.vercel.app/api/card.svg?profile=lambo&item=lambo&amount=250000&freq=once&asset=NVDAx&horizon=3y" alt="Instead Lambo vs NVDAx" width="1200" height="630" />
 ```
 
 ---
