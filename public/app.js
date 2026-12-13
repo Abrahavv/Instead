@@ -180,6 +180,15 @@ function escHtml(s) {
     .replace(/'/g, '&#39;');
 }
 
+function safeImgUrl(rawUrl, allowDataImage = false) {
+  const u = String(rawUrl || '').trim();
+  if (!u) return '';
+  if (u.startsWith('/') && !u.startsWith('//')) return u;
+  if (/^https:\/\//i.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(u)) return u;
+  if (allowDataImage && /^data:image\/(png|svg\+xml|webp|jpeg|jpg|gif);base64,/i.test(u)) return u;
+  return '';
+}
+
 function fmtUsd(val, decimals = 2) {
   if (val == null || !Number.isFinite(Number(val))) return '—';
   return '$' + Number(val).toLocaleString('en-US', {
@@ -305,9 +314,10 @@ function renderAssetPills(assetsOverview) {
   if (!host) return;
   host.innerHTML = assetsOverview
     .map((a) => {
-      const chg = Number(a.change24hPct || 0);
-      const chgCls = chg >= 0 ? 'pos' : 'neg';
-      const chgTxt = `${chg >= 0 ? '+' : ''}${chg.toFixed(1)}%`;
+      const hasChg = a.change24hPct != null && Number.isFinite(Number(a.change24hPct));
+      const chg = hasChg ? Number(a.change24hPct) : 0;
+      const chgCls = !hasChg ? 'muted' : chg >= 0 ? 'pos' : 'neg';
+      const chgTxt = !hasChg ? 'n/a' : `${chg >= 0 ? '+' : ''}${chg.toFixed(1)}%`;
       const active = a.id.toLowerCase() === state.asset.toLowerCase();
       const activeStyle = active && a.color ? `style="border-color:${escHtml(a.color)}"` : '';
       const owned = state.walletBalances?.balances?.[a.mint];
@@ -315,9 +325,10 @@ function renderAssetPills(assetsOverview) {
         owned != null && owned > 0
           ? `<span class="accent-mint mono tiny">· Own ${owned < 1 ? owned.toFixed(4) : owned.toFixed(2)}</span>`
           : '';
+      const safeIcon = safeImgUrl(a.imageUrl);
       return `
       <button class="asset-pill ${active ? 'active' : ''}" data-asset="${escHtml(a.id)}" ${activeStyle} type="button">
-        <img class="asset-icon" src="${escHtml(a.imageUrl)}" alt="${escHtml(a.symbol)}" style="border-color:${escHtml(a.color || '#2c323e')}" loading="lazy" />
+        ${safeIcon ? `<img class="asset-icon" src="${escHtml(safeIcon)}" alt="${escHtml(a.symbol)}" style="border-color:${escHtml(a.color || '#2c323e')}" loading="lazy" />` : ''}
         <div class="asset-pill-meta">
           <div class="asset-pill-top">
             <span>${escHtml(a.symbol)}</span>
@@ -473,11 +484,15 @@ function renderComparison(d) {
 
   const savEl = document.getElementById('colSolanaSavings');
   if (savEl) {
+    const impactBps = Number(d.solanaColumn.priceImpactBps || 0);
     if (advUsd >= 0) {
       savEl.textContent = `✓ YOU SAVE +${fmtUsd(advUsd)} ON SOLANA VS. TRADITIONAL BROKER`;
       savEl.className = 'savings-callout mono';
+    } else if (impactBps >= 100) {
+      savEl.textContent = `⚠ LIQUIDITY ALERT: -${fmtUsd(Math.abs(advUsd))} VS. BROKER (${(impactBps / 100).toFixed(2)}% DEX IMPACT — SPLIT VIA DCA)`;
+      savEl.className = 'savings-callout warn-callout mono';
     } else {
-      savEl.textContent = `⚠ HONEST SPREAD ALERT: ${fmtUsd(advUsd)} VS. BROKER RIGHT NOW`;
+      savEl.textContent = `⚠ HONEST SPREAD ALERT: -${fmtUsd(Math.abs(advUsd))} VS. BROKER RIGHT NOW`;
       savEl.className = 'savings-callout warn-callout mono';
     }
   }
@@ -490,7 +505,14 @@ function renderComparison(d) {
   document.getElementById('colSolanaLiquidity').textContent = `${fmtCompactUsd(d.asset.totalReserveUsd)} total`;
   const solFeesEl = document.getElementById('colSolanaFees');
   if (solFeesEl) {
-    solFeesEl.textContent = `-${fmtUsd(d.solanaColumn.estimatedFeesUsd ?? 0)} (${d.solanaColumn.lpFeeBps ?? 10} bps LP)`;
+    const lpBps = d.solanaColumn.lpFeeBps ?? 10;
+    const advSpBps = d.solanaColumn.adverseSpreadBps ?? 0;
+    const impBps = d.solanaColumn.priceImpactBps ?? 0;
+    const parts = [`${(lpBps / 100).toFixed(2)}% LP`];
+    if (advSpBps > 0) parts.push(`${(advSpBps / 100).toFixed(2)}% spread`);
+    if (impBps > 0) parts.push(`${(impBps / 100).toFixed(2)}% impact`);
+    solFeesEl.textContent = `-${fmtUsd(d.solanaColumn.estimatedFeesUsd ?? 0)} (${parts.join(' + ')})`;
+    solFeesEl.className = `mono ${impBps >= 100 ? 'warn' : 'pos'}`;
   }
 
   // Column 3: Traditional Stock Broker
@@ -510,7 +532,8 @@ function renderComparison(d) {
   document.getElementById('colTradfiFriction').textContent = `-${fmtUsd(d.tradfiColumn.estimatedFrictionUsd)}`;
 
   // Chart & Transparency
-  document.getElementById('chartTitle').textContent = `${d.input.itemLabel} vs. ${d.asset.symbol} (${d.input.horizonLabel})`;
+  const effectiveHorizon = d.input.effectiveHorizonLabel || d.input.horizonLabel;
+  document.getElementById('chartTitle').textContent = `${d.input.itemLabel} vs. ${d.asset.symbol} (${effectiveHorizon})`;
   document.getElementById('chartWindowPill').textContent =
     d.solanaColumn.clamped && d.solanaColumn.startDate
       ? `Since ${d.solanaColumn.startDate}`
@@ -589,13 +612,16 @@ function renderPortfolioSection() {
       const px = Number(a.dexPriceUsd || a.spotPriceUsd || 0);
       const valUsd = qty * px;
       totalRwaUsd += valUsd;
-      const chg = Number(a.change24hPct || 0);
-      const chgCls = chg >= 0 ? 'pos' : 'neg';
+      const hasChg = a.change24hPct != null && Number.isFinite(Number(a.change24hPct));
+      const chg = hasChg ? Number(a.change24hPct) : 0;
+      const chgCls = !hasChg ? 'muted' : chg >= 0 ? 'pos' : 'neg';
+      const chgTxt = !hasChg ? 'n/a' : `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%`;
+      const safeIcon = safeImgUrl(a.imageUrl);
       return `
       <tr>
         <td>
           <div class="pf-asset-cell">
-            <img class="asset-icon" src="${escHtml(a.imageUrl)}" alt="${escHtml(a.symbol)}" style="border-color:${escHtml(a.color || '#2c323e')}" loading="lazy" />
+            ${safeIcon ? `<img class="asset-icon" src="${escHtml(safeIcon)}" alt="${escHtml(a.symbol)}" style="border-color:${escHtml(a.color || '#2c323e')}" loading="lazy" />` : ''}
             <div>
               <a class="mono" href="https://solscan.io/token/${encodeURIComponent(a.mint)}" target="_blank" rel="noopener noreferrer" style="font-weight:700">${escHtml(a.symbol)} ↗</a>
               <div class="muted tiny">${escHtml(a.name)}</div>
@@ -603,7 +629,7 @@ function renderPortfolioSection() {
           </div>
         </td>
         <td class="num mono">${fmtUsd(px, px < 1 ? 5 : 2)}</td>
-        <td class="num mono ${chgCls}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</td>
+        <td class="num mono ${chgCls}">${chgTxt}</td>
         <td class="num mono ${qty > 0 ? 'accent-mint' : 'muted'}">${qty > 0 ? (qty < 1 ? qty.toFixed(5) : qty.toFixed(3)) : '0'} ${escHtml(a.symbol)}</td>
         <td class="num mono"><strong>${fmtUsd(valUsd)}</strong></td>
         <td class="num">
@@ -696,7 +722,7 @@ function openWalletModal() {
         (w, idx) => `
       <button class="wallet-option" data-wallet-idx="${idx}" type="button">
         <span class="wallet-option-left">
-          ${w.icon ? `<img class="wallet-option-icon" src="${escHtml(w.icon)}" alt="" />` : '<span class="mono">◎</span>'}
+          ${safeImgUrl(w.icon, true) ? `<img class="wallet-option-icon" src="${escHtml(safeImgUrl(w.icon, true))}" alt="" />` : '<span class="mono">◎</span>'}
           <span>${escHtml(w.name)}</span>
         </span>
         <span class="pill pos">DETECTED</span>
@@ -1069,10 +1095,10 @@ async function loadAndRenderBlinkWidget(actionEndpointUrl) {
     const actions = Array.isArray(meta.links?.actions) ? meta.links.actions : [];
     const quickButtons = actions.filter((a) => !a.parameters || a.parameters.length === 0);
     const paramAction = actions.find((a) => Array.isArray(a.parameters) && a.parameters.length > 0);
-    const imgSrc = `${meta.icon}${meta.icon.includes('?') ? '&' : '?'}t=${Date.now()}`;
+    const imgSrc = safeImgUrl(`${meta.icon}${meta.icon.includes('?') ? '&' : '?'}t=${Date.now()}`);
 
     host.innerHTML = `
-      <img class="blink-card-img" src="${escHtml(imgSrc)}" alt="Solana Blink Card" />
+      ${imgSrc ? `<img class="blink-card-img" src="${escHtml(imgSrc)}" alt="Solana Blink Card" />` : ''}
       <div class="blink-domain-row mono">
         <span>${escHtml(window.location.host)} · Solana Action v2.1</span>
         <span class="pos">● VERIFIED</span>
@@ -1275,8 +1301,9 @@ async function runPreSwapCheck(mint) {
 
     const icon = document.getElementById('preswapIcon');
     if (icon) {
-      if (r.imageUrl) {
-        icon.src = r.imageUrl;
+      const safeIcon = safeImgUrl(r.imageUrl);
+      if (safeIcon) {
+        icon.src = safeIcon;
         icon.hidden = false;
       } else {
         icon.hidden = true;
@@ -1287,10 +1314,11 @@ async function runPreSwapCheck(mint) {
     document.getElementById('preswapName').textContent = r.name;
     document.getElementById('preswapPrice').textContent = fmtUsd(r.priceUsd, r.priceUsd && r.priceUsd < 1 ? 5 : 2);
 
-    const chg24 = Number(r.change24hPct || 0);
+    const hasChg24 = r.change24hPct != null && Number.isFinite(Number(r.change24hPct));
+    const chg24 = hasChg24 ? Number(r.change24hPct) : 0;
     const chg24El = document.getElementById('preswapChg24');
-    chg24El.textContent = `${chg24 >= 0 ? '+' : ''}${chg24.toFixed(2)}%`;
-    chg24El.className = `num mono ${chg24 >= 0 ? 'pos' : 'neg'}`;
+    chg24El.textContent = hasChg24 ? `${chg24 >= 0 ? '+' : ''}${chg24.toFixed(2)}%` : 'n/a';
+    chg24El.className = `num mono ${!hasChg24 ? 'muted' : chg24 >= 0 ? 'pos' : 'neg'}`;
 
     document.getElementById('preswapLiqTop').textContent = fmtCompactUsd(r.liquidity.totalTopPoolsUsd);
 

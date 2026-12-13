@@ -39,7 +39,8 @@ export default async function handler(req, res) {
     res.statusCode = 200;
     res.end(JSON.stringify(report));
   } catch (err) {
-    res.statusCode = 502;
-    res.end(JSON.stringify({ error: /not found|valid/i.test(err?.message || '') ? err.message : 'Pre-swap check failed' }));
+    const status = err?.statusCode === 404 || /not found/i.test(err?.message || '') ? 404 : 502;
+    res.statusCode = status;
+    res.end(JSON.stringify({ error: status === 404 ? err.message : 'Pre-swap check failed' }));
   }
 }

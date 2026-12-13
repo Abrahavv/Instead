@@ -1,4 +1,5 @@
 import { evaluateComparison } from '../../lib/compareEngine.mjs';
+import { validateComparisonParams } from '../../lib/catalog.mjs';
 import { MEMO_PROGRAM_ID } from '../../lib/catalog.mjs';
 
 const DEVNET_RPC = process.env.SOLANA_DEVNET_RPC_URL || 'https://api.devnet.solana.com';
@@ -159,15 +160,21 @@ export default async function handler(req, res) {
     return;
   }
   const q = url.searchParams;
-
-  const params = {
-    profileId: q.get('profile') || 'gear',
-    itemId: q.get('item') || '',
-    amountUsd: q.get('amount') ?? 249,
-    frequencyId: q.get('freq') || '',
-    assetId: q.get('asset') || '',
-    horizonId: q.get('horizon') || '1y'
-  };
+  let params;
+  try {
+    params = validateComparisonParams({
+      profile: q.get('profile'),
+      item: q.get('item'),
+      amount: q.get('amount'),
+      freq: q.get('freq'),
+      asset: q.get('asset'),
+      horizon: q.get('horizon')
+    });
+  } catch (err) {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ message: err.message }));
+    return;
+  }
 
   if (req.method === 'GET') {
     try {
@@ -185,7 +192,9 @@ export default async function handler(req, res) {
         type: 'action',
         icon: `${origin}/api/card.svg?${cardQuery}`,
         title: `Instead: $${result.input.amountUsd.toLocaleString('en-US')} ${result.input.itemLabel} vs. Owning ${result.asset.symbol}`,
-        description: `${result.headline} Save +$${Math.max(0, result.solanaColumn.solanaAdvantageUsd).toFixed(2)} in fees & wait time vs. a traditional broker. Data powered by CoinGecko API.`,
+        description: result.solanaColumn.solanaAdvantageUsd >= 0
+          ? `${result.headline} Save +$${result.solanaColumn.solanaAdvantageUsd.toFixed(2)} in fees & wait time vs. a traditional broker. Data powered by CoinGecko API.`
+          : `${result.headline} Note: $${Math.abs(result.solanaColumn.solanaAdvantageUsd).toFixed(2)} estimated DEX liquidity impact on a single clip vs. broker — consider DCA. Data powered by CoinGecko API.`,
         label: `Save Free $${result.input.amountUsd} Receipt`,
         links: {
           actions: [

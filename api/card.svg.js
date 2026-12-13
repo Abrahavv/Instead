@@ -1,4 +1,5 @@
 import { evaluateComparison } from '../lib/compareEngine.mjs';
+import { validateComparisonParams } from '../lib/catalog.mjs';
 import { renderComparisonCardSvg } from '../lib/card.mjs';
 import { checkRateLimit } from '../lib/rateLimit.mjs';
 
@@ -28,16 +29,26 @@ export default async function handler(req, res) {
     return;
   }
 
+  let params;
   try {
     const q = url.searchParams;
-    const result = await evaluateComparison({
-      profileId: q.get('profile') || 'gear',
-      itemId: q.get('item') || '',
-      amountUsd: q.get('amount') ?? 249,
-      frequencyId: q.get('freq') || '',
-      assetId: q.get('asset') || '',
-      horizonId: q.get('horizon') || '1y'
+    params = validateComparisonParams({
+      profile: q.get('profile'),
+      item: q.get('item'),
+      amount: q.get('amount'),
+      freq: q.get('freq'),
+      asset: q.get('asset'),
+      horizon: q.get('horizon')
     });
+  } catch (err) {
+    res.statusCode = 400;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ error: err.message }));
+    return;
+  }
+
+  try {
+    const result = await evaluateComparison(params);
     const svg = renderComparisonCardSvg(result);
     res.statusCode = 200;
     res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');

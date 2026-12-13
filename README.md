@@ -28,8 +28,8 @@
 # 1. Configure environment (COINGECKO_API_KEY stays strictly server-side)
 cp .env.example .env
 
-# 2. Run the 10-suite automated verification (BigInt math, UTC dedup, quote_token OHLCV parity,
-#    bounded LRU & rate limits, security headers, Poster SVG card, Jupiter allowlist 403, Solana Blink, anti-leak scan)
+# 2. Run the 12-suite automated verification (BigInt math, AMM pool-depth slippage, point-in-time Broker curve,
+#    UTC dedup, quote_token OHLCV parity, strict HTTP 400/404, bounded LRU & rate limits, security headers, Solana Blink, anti-leak scan)
 node tests/verify.mjs
 
 # 3. Launch the zero-build server (0 npm install required)
@@ -42,7 +42,7 @@ node server.mjs
 | Dimension | Generic Crypto / DeFi Dashboards | Instead |
 | :--- | :--- | :--- |
 | **First-Time Crypto UX** | 10-tab jargon, mandatory wallet walls, confusing tickers | **1-click human profiles in USD** (*$5 Coffee*, *$249 AirPods*, *$250K Lambo*) understood in 3 seconds |
-| **Honesty vs. Hype** | Cherry-picked charts, ignores DEX spreads & weekend illiquidity | **Net-of-cost math** (`Solana Net + Solana Fees === Broker Net + Broker Fees`) + honest auto-clamping for newer xStocks |
+| **Honesty vs. Hype** | Cherry-picked charts, ignores DEX spreads & whale slippage | **Net-of-cost math** (LP fee + adverse spread + pool-depth AMM price impact), point-in-time Broker curve & honest launch-date clamping |
 | **Pre-Swap Safety** | Blind swaps into unverified tokens or thin pools | **4-Card Builder-Kit Inspector** (7-day sparkline, GT Score, mint/freeze, top-10 holders, live sell pressure across 300 trades) + direct Jupiter buy |
 | **Solana Integration** | Wallet connect button with no real utility | **SPL + Token-2022 Live Portfolio**, **Native Solana Blink** (with built-in live preview), **Free Devnet Memo Receipt ($0)** & **Jupiter Swap** |
 | **Shareability & Footprint** | Heavy React/Webpack builds, no viral output | **0 `npm install`**, pure SVG charts, **1200×630 Poster X Card (`/api/card.svg`)** with embedded full-color artwork & 1-click PNG copy |
@@ -171,7 +171,7 @@ Instead/
 │   ├── jupiter.mjs          # Allowlisted Jupiter quote & swap client
 │   └── card.mjs             # Pure SVG 1200x630 Poster X Card renderer with embedded PNGs
 ├── tests/
-│   └── verify.mjs           # 10-suite E2E automated verification (math, dedup, quote_token, security, Blink)
+│   └── verify.mjs           # 12-suite E2E automated verification (AMM slippage, 400/404, dedup, quote_token, security, Blink)
 ├── docs/
 │   └── screenshots/         # 4 live UI screenshots referenced in README.md
 └── public/
