@@ -5,7 +5,37 @@ import { checkRateLimit } from '../lib/rateLimit.mjs';
 const MAX_BODY_BYTES = 8192;
 
 async function readJsonBody(req) {
-  if (req.body && typeof req.body === 'object') return req.body;
+  const declaredLen = Number(req.headers?.['content-length'] || 0);
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_BODY_BYTES) {
+    const err = new Error('Payload Too Large');
+    err.statusCode = 413;
+    throw err;
+  }
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body, 'utf8') > MAX_BODY_BYTES) {
+        const err = new Error('Payload Too Large');
+        err.statusCode = 413;
+        throw err;
+      }
+      if (!req.body) return {};
+      try {
+        return JSON.parse(req.body);
+      } catch {
+        const err = new Error('Malformed JSON body');
+        err.statusCode = 400;
+        throw err;
+      }
+    }
+    if (typeof req.body === 'object') {
+      if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > MAX_BODY_BYTES) {
+        const err = new Error('Payload Too Large');
+        err.statusCode = 413;
+        throw err;
+      }
+      return req.body;
+    }
+  }
   const chunks = [];
   let totalBytes = 0;
   for await (const chunk of req) {

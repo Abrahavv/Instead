@@ -28,8 +28,8 @@
 # 1. Configure environment (COINGECKO_API_KEY stays strictly server-side)
 cp .env.example .env
 
-# 2. Run the 12-suite automated verification (BigInt math, AMM pool-depth slippage, point-in-time Broker curve,
-#    UTC dedup, quote_token OHLCV parity, strict HTTP 400/404, bounded LRU & rate limits, security headers, Solana Blink, anti-leak scan)
+# 2. Run the 13-suite automated verification (BigInt math, AMM pool-depth slippage, point-in-time Broker curve,
+#    UTC dedup, quote_token OHLCV parity, strict HTTP 400/404/413, bounded LRU & rate limits, security headers, Solana Blink, anti-leak scan)
 node tests/verify.mjs
 
 # 3. Launch the zero-build server (0 npm install required)
@@ -107,13 +107,19 @@ All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko
 
 1. **Historical Prices (`/coins/{id}/market_chart?days=365|1095|1825&interval=daily`):** Deduplicated to 1 unique point per UTC calendar day to compute exact one-time and recurring DCA (`daily` / `weekly` / `monthly`) backtests. Newer tokenized stocks (`xStocks`) auto-clamp honestly to their exact CoinGecko launch date — zero fabricated numbers.
 2. **Solana Onchain Multi-Token Prices & Top Pools (`/onchain/networks/solana/tokens/multi/{mints}?include=top_pools`):** Fetches live Solana DEX prices, official token icons, 24h volumes, and primary pool liquidity reserves for all 5 verified assets.
-3. **Spot Reference Prices (`/simple/price?include_24hr_change=true`):** Computes exact Solana DEX vs. Wall Street spot spread (bps) and surfaces honest yellow warnings during weekend/thin-liquidity spread spikes.
+3. **Spot Reference Prices (`/simple/price?include_24hr_change=true`):** Computes exact Solana DEX vs. CoinGecko global reference price spread (bps) and surfaces honest yellow warnings during weekend/thin-liquidity spread spikes.
 4. **Pre-Swap 4-Endpoint + 7-Day OHLCV Suite (`/api/token-check`):**
    - `/onchain/networks/solana/tokens/{mint}/info` (GT Score, mint/freeze authority, honeypot, holder stats)
    - `/onchain/networks/solana/tokens/{mint}/pools?page=1` (liquidity across top pools + pool creation age)
    - `/onchain/networks/solana/tokens/{mint}/top_holders` (top-10 holder concentration)
    - `/onchain/networks/solana/tokens/{mint}/trades` (buy vs. sell pressure across the latest 300 DEX trades)
-   - `/onchain/networks/solana/pools/{pool}/ohlcv/hour?aggregate=4&limit=42` (live 7-day price sparkline)
+   - `/onchain/networks/solana/pools/{pool}/ohlcv/hour?aggregate=4&limit=42` (live 7-day price sparkline with `quote_token` inversion & top-4 pool fallback)
+
+### Transparent Cost & Execution Methodology (`lib/compareEngine.mjs`)
+
+- **BigInt DCA Accumulation:** Historical shares accumulate in fixed-point `BigInt` (`10^10` scale) with zero IEEE-754 floating-point drift.
+- **Solana Net-of-Cost Execution:** Models `10 bps` (`0.10%`) baseline Orca/Raydium CLMM LP fee + `$0.001` Solana network tx fee per contribution + live adverse positive DEX premium (`max(0, spreadBps)`) + **pool-depth AMM price impact** computed directly from CoinGecko live reserves (`routedDepthUsd = 1.5 * topPoolReserve + 0.75 * secondaryReserves`, `impactBps = round(orderUsd / (routedDepthUsd + orderUsd) * 10000)`). Single `$250K` whale orders honestly trigger a liquidity alert recommending DCA or live Jupiter quotes.
+- **Traditional Retail Broker Benchmark:** Point-in-time historical curve subtracting `0.75%` cross-border FX/funding conversion drag + smooth bank wire/settlement overhead (`4%` capped at `$15.00`, zero artificial step cliffs).
 
 ---
 
@@ -171,7 +177,7 @@ Instead/
 │   ├── jupiter.mjs          # Allowlisted Jupiter quote & swap client
 │   └── card.mjs             # Pure SVG 1200x630 Poster X Card renderer with embedded PNGs
 ├── tests/
-│   └── verify.mjs           # 12-suite E2E automated verification (AMM slippage, 400/404, dedup, quote_token, security, Blink)
+│   └── verify.mjs           # 13-suite E2E automated verification (AMM slippage, 400/404/413, dedup, quote_token, security, Blink)
 ├── docs/
 │   └── screenshots/         # 4 live UI screenshots referenced in README.md
 └── public/

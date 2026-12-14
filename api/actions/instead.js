@@ -1,6 +1,7 @@
 import { evaluateComparison } from '../../lib/compareEngine.mjs';
-import { validateComparisonParams } from '../../lib/catalog.mjs';
-import { MEMO_PROGRAM_ID } from '../../lib/catalog.mjs';
+import { validateComparisonParams, MEMO_PROGRAM_ID } from '../../lib/catalog.mjs';
+import { isValidSolanaAddress } from '../../lib/preSwapCheck.mjs';
+import { checkRateLimit } from '../../lib/rateLimit.mjs';
 
 const DEVNET_RPC = process.env.SOLANA_DEVNET_RPC_URL || 'https://api.devnet.solana.com';
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -116,7 +117,37 @@ async function fetchLatestDevnetBlockhash() {
 }
 
 async function readJsonBody(req) {
-  if (req.body && typeof req.body === 'object') return req.body;
+  const declaredLen = Number(req.headers?.['content-length'] || 0);
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_BODY_BYTES) {
+    const err = new Error('Payload Too Large');
+    err.statusCode = 413;
+    throw err;
+  }
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body, 'utf8') > MAX_BODY_BYTES) {
+        const err = new Error('Payload Too Large');
+        err.statusCode = 413;
+        throw err;
+      }
+      if (!req.body) return {};
+      try {
+        return JSON.parse(req.body);
+      } catch {
+        const err = new Error('Malformed JSON body');
+        err.statusCode = 400;
+        throw err;
+      }
+    }
+    if (typeof req.body === 'object') {
+      if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > MAX_BODY_BYTES) {
+        const err = new Error('Payload Too Large');
+        err.statusCode = 413;
+        throw err;
+      }
+      return req.body;
+    }
+  }
   const chunks = [];
   let totalBytes = 0;
   for await (const chunk of req) {
@@ -177,6 +208,12 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
+    if (checkRateLimit(req, 'actions-get', 60)) {
+      res.statusCode = 429;
+      res.setHeader('Retry-After', '60');
+      res.end(JSON.stringify({ message: 'Rate limit exceeded. Please wait a moment.' }));
+      return;
+    }
     try {
       const result = await evaluateComparison(params);
       const cardQuery = new URLSearchParams({
@@ -235,12 +272,26 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'POST') {
+    if (checkRateLimit(req, 'actions-post', 30)) {
+      res.statusCode = 429;
+      res.setHeader('Retry-After', '60');
+      res.end(JSON.stringify({ message: 'Rate limit exceeded. Please wait a moment.' }));
+      return;
+    }
     try {
       const body = await readJsonBody(req);
       const account = String(body?.account || '').trim();
-      if (!account || account.length < 32 || account.length > 44) {
+      let pubkeyBytes = null;
+      if (isValidSolanaAddress(account)) {
+        try {
+          pubkeyBytes = decodeBase58(account);
+        } catch {
+          pubkeyBytes = null;
+        }
+      }
+      if (!pubkeyBytes || pubkeyBytes.length !== 32) {
         res.statusCode = 400;
-        res.end(JSON.stringify({ message: 'Valid Solana account public key is required' }));
+        res.end(JSON.stringify({ message: 'Valid 32-byte base58 Solana account public key is required' }));
         return;
       }
 

@@ -139,6 +139,12 @@ export default async function handler(req, res) {
     return;
   }
 
+  if (extraMint && !isValidSolanaAddress(extraMint)) {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ error: 'Invalid optional Solana token mint address' }));
+    return;
+  }
+
   try {
     const data = await fetchBalancesFromRpc(wallet);
     const balances = { ...data.trackedByMint };

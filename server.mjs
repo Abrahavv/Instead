@@ -19,7 +19,7 @@ const SECURITY_HEADERS = {
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self' https://esm.sh; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://coin-images.coingecko.com; connect-src 'self' https://esm.sh https://api.devnet.solana.com https://api.mainnet-beta.solana.com https://solana-rpc.publicnode.com; frame-ancestors 'none'"
+    "default-src 'self'; script-src 'self' https://esm.sh; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://coin-images.coingecko.com https://assets.coingecko.com; connect-src 'self' https://esm.sh https://api.devnet.solana.com https://api.mainnet-beta.solana.com https://solana-rpc.publicnode.com; frame-ancestors 'none'"
 };
 
 const MIME_TYPES = {

@@ -928,12 +928,15 @@ async function signDevnetMemoReceipt() {
 }
 
 async function checkMainnetUsdcPreflight(pubkey, neededUsd) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
   try {
     const [balRes, tokRes] = await Promise.all([
       fetch(MAINNET_RPC, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [pubkey] })
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [pubkey] }),
+        signal: controller.signal
       }),
       fetch(MAINNET_RPC, {
         method: 'POST',
@@ -943,7 +946,8 @@ async function checkMainnetUsdcPreflight(pubkey, neededUsd) {
           id: 2,
           method: 'getTokenAccountsByOwner',
           params: [pubkey, { mint: USDC_MINT }, { encoding: 'jsonParsed' }]
-        })
+        }),
+        signal: controller.signal
       })
     ]);
     if (!balRes.ok || !tokRes.ok) return { checked: false };
@@ -959,6 +963,8 @@ async function checkMainnetUsdcPreflight(pubkey, neededUsd) {
     return { checked: true, sol, usdc, enoughUsdc: usdc >= neededUsd, enoughSol: sol >= 0.002 };
   } catch {
     return { checked: false };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
