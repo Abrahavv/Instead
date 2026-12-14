@@ -12,7 +12,7 @@ export default async function handler(req, res) {
     return;
   }
 
-  if (checkRateLimit(req, 'compare', 90)) {
+  if (checkRateLimit(req, 'compare', 90, 60_000, res)) {
     res.statusCode = 429;
     res.setHeader('Retry-After', '60');
     res.end(JSON.stringify({ error: 'Rate limit exceeded. Please wait a moment.' }));
@@ -37,7 +37,8 @@ export default async function handler(req, res) {
       amount: q.get('amount'),
       freq: q.get('freq'),
       asset: q.get('asset'),
-      horizon: q.get('horizon')
+      horizon: q.get('horizon'),
+      broker: q.get('broker')
     });
   } catch (err) {
     res.statusCode = 400;

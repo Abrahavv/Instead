@@ -28,9 +28,9 @@
 # 1. Configure environment (COINGECKO_API_KEY stays strictly server-side)
 cp .env.example .env
 
-# 2. Run the 13-suite automated verification (BigInt math, AMM pool-depth slippage, point-in-time Broker curve,
-#    UTC dedup, quote_token OHLCV parity, strict HTTP 400/404/413, bounded LRU & rate limits, security headers, Solana Blink, anti-leak scan)
+# 2. Run the 14-suite automated verification (live CoinGecko + live Jupiter quote impact, or --offline deterministic fixtures)
 node tests/verify.mjs
+node tests/verify.mjs --offline
 
 # 3. Launch the zero-build server (0 npm install required)
 node server.mjs
@@ -42,7 +42,7 @@ node server.mjs
 | Dimension | Generic Crypto / DeFi Dashboards | Instead |
 | :--- | :--- | :--- |
 | **First-Time Crypto UX** | 10-tab jargon, mandatory wallet walls, confusing tickers | **1-click human profiles in USD** (*$5 Coffee*, *$249 AirPods*, *$250K Lambo*) understood in 3 seconds |
-| **Honesty vs. Hype** | Cherry-picked charts, ignores DEX spreads & whale slippage | **Net-of-cost math** (LP fee + adverse spread + pool-depth AMM price impact), point-in-time Broker curve & honest launch-date clamping |
+| **Honesty vs. Hype** | Cherry-picked charts, ignores DEX spreads & whale slippage | **Live Jupiter router price impact** (`priceImpactPct`) + **`Global FX` vs. `US $0-Fee` broker toggle** + point-in-time curve & launch-date clamping |
 | **Pre-Swap Safety** | Blind swaps into unverified tokens or thin pools | **4-Card Builder-Kit Inspector** (7-day sparkline, GT Score, mint/freeze, top-10 holders, live sell pressure across 300 trades) + direct Jupiter buy |
 | **Solana Integration** | Wallet connect button with no real utility | **SPL + Token-2022 Live Portfolio**, **Native Solana Blink** (with built-in live preview), **Free Devnet Memo Receipt ($0)** & **Jupiter Swap** |
 | **Shareability & Footprint** | Heavy React/Webpack builds, no viral output | **0 `npm install`**, pure SVG charts, **1200×630 Poster X Card (`/api/card.svg`)** with embedded full-color artwork & 1-click PNG copy |
@@ -115,11 +115,12 @@ All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko
    - `/onchain/networks/solana/tokens/{mint}/trades` (buy vs. sell pressure across the latest 300 DEX trades)
    - `/onchain/networks/solana/pools/{pool}/ohlcv/hour?aggregate=4&limit=42` (live 7-day price sparkline with `quote_token` inversion & top-4 pool fallback)
 
-### Transparent Cost & Execution Methodology (`lib/compareEngine.mjs`)
+### Transparent Cost & Execution Methodology (`lib/compareEngine.mjs` & `lib/jupiter.mjs`)
 
 - **BigInt DCA Accumulation:** Historical shares accumulate in fixed-point `BigInt` (`10^10` scale) with zero IEEE-754 floating-point drift.
-- **Solana Net-of-Cost Execution:** Models `10 bps` (`0.10%`) baseline Orca/Raydium CLMM LP fee + `$0.001` Solana network tx fee per contribution + live adverse positive DEX premium (`max(0, spreadBps)`) + **pool-depth AMM price impact** computed directly from CoinGecko live reserves (`routedDepthUsd = 1.5 * topPoolReserve + 0.75 * secondaryReserves`, `impactBps = round(orderUsd / (routedDepthUsd + orderUsd) * 10000)`). Single `$250K` whale orders honestly trigger a liquidity alert recommending DCA or live Jupiter quotes.
-- **Traditional Retail Broker Benchmark:** Point-in-time historical curve subtracting `0.75%` cross-border FX/funding conversion drag + smooth bank wire/settlement overhead (`4%` capped at `$15.00`, zero artificial step cliffs).
+- **Live Jupiter Router Price Impact (Zero Heuristic Weights):** For every evaluated order size (`$5`, `$249`, `$250,000`), the server queries **Jupiter's live Solana swap router** (`fetchCachedJupiterImpact` in [`lib/jupiter.mjs`](lib/jupiter.mjs), coalesced with a `45s` TTL cache) for the exact executable `priceImpactPct` across split Solana DEX routes — falling back to pure textbook Constant-Product AMM ($x \cdot y = k$, $R_{\text{quote}} = R / 2$, zero arbitrary multipliers) only if Jupiter is offline. Combines `10 bps` baseline LP fee + `$0.001` Solana tx fee + adverse positive DEX spread + live Jupiter price impact.
+- **Selectable Broker Fee Regime (`Global FX` vs. `US $0-Fee`):** Users and judges can switch directly between **Global Non-US Retail (`?broker=global`)** (`0.75%` cross-border FX conversion + smooth bank wire/funding overhead up to `$15.00`) and **US Domestic `$0`-Commission Broker (`?broker=us`)** (**`$0.00` fee**, isolating Solana's pure `24/7` instant settlement & self-custody vs. weekday market-hours & `T+1` ACH locks).
+- **Two-Tier Rate Limiting & Offline Test Resilience:** Vercel Global Anycast Edge CDN caching (`s-maxage=45, stale-while-revalidate=120`) absorbs read bursts globally before hitting serverless isolates, backed by per-isolate bounded FIFO/LRU rate limiters emitting standard `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers. Run `node tests/verify.mjs --offline` (`npm run test:offline`) to execute all 14 verification suites deterministically with zero external network calls.
 
 ---
 
@@ -177,7 +178,8 @@ Instead/
 │   ├── jupiter.mjs          # Allowlisted Jupiter quote & swap client
 │   └── card.mjs             # Pure SVG 1200x630 Poster X Card renderer with embedded PNGs
 ├── tests/
-│   └── verify.mjs           # 13-suite E2E automated verification (AMM slippage, 400/404/413, dedup, quote_token, security, Blink)
+│   ├── verify.mjs           # 14-suite E2E verification (live CoinGecko + Jupiter impact, US $0-Fee, 400/404/413, Blink)
+│   └── fixtures.mjs         # Deterministic offline CoinGecko & Solana snapshots for `node tests/verify.mjs --offline`
 ├── docs/
 │   └── screenshots/         # 4 live UI screenshots referenced in README.md
 └── public/

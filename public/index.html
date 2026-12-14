@@ -266,11 +266,17 @@
               <dd class="mono">1–3 business days</dd>
             </div>
             <div class="metric-row">
-              <dt>Est. wire / FX fees <span class="tiny muted">(benchmark)</span></dt>
+              <dt>Est. wire / FX fees <span class="tiny muted">(mode)</span></dt>
               <dd class="mono warn" id="colTradfiFriction">--</dd>
             </div>
           </dl>
-          <div class="tiny muted mono" style="margin-top:10px">Model: 0.75% FX/funding + up to $15 bank wire</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap">
+            <div class="seg-group" role="group" aria-label="Broker fee regime">
+              <button class="seg-btn active" data-broker="global" type="button" style="padding:4px 8px;font-size:11px">Global FX</button>
+              <button class="seg-btn" data-broker="us" type="button" style="padding:4px 8px;font-size:11px">US $0-Fee</button>
+            </div>
+            <span class="tiny muted mono" id="colTradfiModelNote">0.75% FX + &le;$15 wire</span>
+          </div>
         </article>
       </section>
 
@@ -710,6 +716,6 @@
 
   <div class="toast mono" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/app.js?v=5"></script>
+  <script type="module" src="/app.js?v=6"></script>
 </body>
 </html>

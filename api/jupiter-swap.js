@@ -68,7 +68,7 @@ export default async function handler(req, res) {
     return;
   }
 
-  if (checkRateLimit(req, 'jupiter-swap', 30)) {
+  if (checkRateLimit(req, 'jupiter-swap', 30, 60_000, res)) {
     res.statusCode = 429;
     res.setHeader('Retry-After', '60');
     res.end(JSON.stringify({ error: 'Rate limit exceeded. Please wait a moment.' }));

@@ -93,6 +93,9 @@ function buildUnsignedMemoTransactionBase64(payerBase58, recentBlockhashBase58, 
 }
 
 async function fetchLatestDevnetBlockhash() {
+  if (process.env.INSTEAD_OFFLINE_FIXTURES === '1') {
+    return '11111111111111111111111111111111';
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
@@ -199,7 +202,8 @@ export default async function handler(req, res) {
       amount: q.get('amount'),
       freq: q.get('freq'),
       asset: q.get('asset'),
-      horizon: q.get('horizon')
+      horizon: q.get('horizon'),
+      broker: q.get('broker')
     });
   } catch (err) {
     res.statusCode = 400;
@@ -208,7 +212,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
-    if (checkRateLimit(req, 'actions-get', 60)) {
+    if (checkRateLimit(req, 'actions-get', 60, 60_000, res)) {
       res.statusCode = 429;
       res.setHeader('Retry-After', '60');
       res.end(JSON.stringify({ message: 'Rate limit exceeded. Please wait a moment.' }));
@@ -222,7 +226,8 @@ export default async function handler(req, res) {
         amount: String(result.input.amountUsd),
         freq: result.input.frequency,
         asset: result.asset.id,
-        horizon: result.input.horizon
+        horizon: result.input.horizon,
+        broker: result.input.brokerMode
       });
 
       const payload = {
@@ -272,7 +277,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'POST') {
-    if (checkRateLimit(req, 'actions-post', 30)) {
+    if (checkRateLimit(req, 'actions-post', 30, 60_000, res)) {
       res.statusCode = 429;
       res.setHeader('Retry-After', '60');
       res.end(JSON.stringify({ message: 'Rate limit exceeded. Please wait a moment.' }));

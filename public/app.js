@@ -11,6 +11,7 @@ const PROFILE_ART = {
 
 const VALID_FREQS = new Set(['once', 'daily', 'weekly', 'monthly']);
 const VALID_HORIZONS = new Set(['1y', '3y', '5y']);
+const VALID_BROKERS = new Set(['global', 'us']);
 const VALID_ASSETS = new Map([
   ['gldx', 'GLDx'],
   ['nvdax', 'NVDAx'],
@@ -59,6 +60,7 @@ const state = {
   freq: 'once',
   asset: 'AAPLx',
   horizon: '1y',
+  broker: 'global',
   data: null,
   wallet: null,
   walletBalances: null,
@@ -91,6 +93,9 @@ const state = {
 
   const hz = (q.get('horizon') || '').toLowerCase();
   if (VALID_HORIZONS.has(hz)) state.horizon = hz;
+
+  const br = (q.get('broker') || '').toLowerCase();
+  if (VALID_BROKERS.has(br)) state.broker = br;
 })();
 
 function syncUrlState() {
@@ -100,7 +105,8 @@ function syncUrlState() {
     amount: String(state.amount),
     freq: state.freq,
     asset: state.asset,
-    horizon: state.horizon
+    horizon: state.horizon,
+    broker: state.broker
   });
   window.history.replaceState(null, '', `?${qs.toString()}`);
 }
@@ -251,7 +257,8 @@ function buildQueryParams() {
     amount: String(state.amount),
     freq: state.freq,
     asset: state.asset,
-    horizon: state.horizon
+    horizon: state.horizon,
+    broker: state.broker
   });
 }
 
@@ -305,6 +312,9 @@ function syncControls() {
   });
   document.querySelectorAll('[data-horizon]').forEach((b) => {
     b.classList.toggle('active', b.dataset.horizon === state.horizon);
+  });
+  document.querySelectorAll('[data-broker]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.broker === state.broker);
   });
   renderPresets();
 }
@@ -485,12 +495,17 @@ function renderComparison(d) {
   const savEl = document.getElementById('colSolanaSavings');
   if (savEl) {
     const impactBps = Number(d.solanaColumn.priceImpactBps || 0);
+    const isUsZero = d.input.brokerMode === 'us';
+    const impSrc = d.solanaColumn.priceImpactSource === 'jupiter-live-quote' ? 'JUPITER IMPACT' : 'DEX IMPACT';
     if (advUsd >= 0) {
-      savEl.textContent = `✓ YOU SAVE +${fmtUsd(advUsd)} ON SOLANA VS. TRADITIONAL BROKER`;
+      savEl.textContent = `✓ YOU SAVE +${fmtUsd(advUsd)} ON SOLANA VS. ${isUsZero ? 'US $0-FEE ' : 'TRADITIONAL '}BROKER`;
       savEl.className = 'savings-callout mono';
     } else if (impactBps >= 100) {
-      savEl.textContent = `⚠ LIQUIDITY ALERT: -${fmtUsd(Math.abs(advUsd))} VS. BROKER (${(impactBps / 100).toFixed(2)}% DEX IMPACT — SPLIT VIA DCA)`;
+      savEl.textContent = `⚠ LIQUIDITY ALERT: -${fmtUsd(Math.abs(advUsd))} VS. BROKER (${(impactBps / 100).toFixed(2)}% ${impSrc} — SPLIT VIA DCA)`;
       savEl.className = 'savings-callout warn-callout mono';
+    } else if (isUsZero && d.asset.spreadStatus !== 'WIDE_WARNING') {
+      savEl.textContent = `⚡ 24/7 INSTANT ACCESS · -${fmtUsd(Math.abs(advUsd))} DEX COST VS. $0 US BROKER (NO T+1/WEEKEND LOCK)`;
+      savEl.className = 'savings-callout mono';
     } else {
       savEl.textContent = `⚠ HONEST SPREAD ALERT: -${fmtUsd(Math.abs(advUsd))} VS. BROKER RIGHT NOW`;
       savEl.className = 'savings-callout warn-callout mono';
@@ -508,9 +523,10 @@ function renderComparison(d) {
     const lpBps = d.solanaColumn.lpFeeBps ?? 10;
     const advSpBps = d.solanaColumn.adverseSpreadBps ?? 0;
     const impBps = d.solanaColumn.priceImpactBps ?? 0;
+    const impTag = d.solanaColumn.priceImpactSource === 'jupiter-live-quote' ? 'Jupiter impact' : 'AMM impact';
     const parts = [`${(lpBps / 100).toFixed(2)}% LP`];
     if (advSpBps > 0) parts.push(`${(advSpBps / 100).toFixed(2)}% spread`);
-    if (impBps > 0) parts.push(`${(impBps / 100).toFixed(2)}% impact`);
+    if (impBps > 0) parts.push(`${(impBps / 100).toFixed(2)}% ${impTag}`);
     solFeesEl.textContent = `-${fmtUsd(d.solanaColumn.estimatedFeesUsd ?? 0)} (${parts.join(' + ')})`;
     solFeesEl.className = `mono ${impBps >= 100 ? 'warn' : 'pos'}`;
   }
@@ -529,7 +545,14 @@ function renderComparison(d) {
   entryEl.textContent = d.tradfiColumn.entryVerdict;
   entryEl.className = `mono ${d.tradfiColumn.canEnterNow ? 'pos' : 'neg'}`;
   document.getElementById('colTradfiHours').textContent = d.tradfiColumn.marketStatus.nyTime;
-  document.getElementById('colTradfiFriction').textContent = `-${fmtUsd(d.tradfiColumn.estimatedFrictionUsd)}`;
+  const fricUsd = Number(d.tradfiColumn.estimatedFrictionUsd || 0);
+  const fricEl = document.getElementById('colTradfiFriction');
+  fricEl.textContent = fricUsd === 0 ? '$0.00 (US $0-Fee)' : `-${fmtUsd(fricUsd)}`;
+  fricEl.className = `mono ${fricUsd === 0 ? 'pos' : 'warn'}`;
+  const noteEl = document.getElementById('colTradfiModelNote');
+  if (noteEl) {
+    noteEl.textContent = d.input.brokerMode === 'us' ? '$0 fee · T+1 & market-hours lock' : '0.75% FX + ≤$15 wire';
+  }
 
   // Chart & Transparency
   const effectiveHorizon = d.input.effectiveHorizonLabel || d.input.horizonLabel;
@@ -1464,6 +1487,14 @@ document.querySelectorAll('[data-freq]').forEach((btn) => {
 document.querySelectorAll('[data-horizon]').forEach((btn) => {
   btn.addEventListener('click', () => {
     state.horizon = btn.dataset.horizon;
+    syncControls();
+    runComparison();
+  });
+});
+
+document.querySelectorAll('[data-broker]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.broker = btn.dataset.broker;
     syncControls();
     runComparison();
   });
