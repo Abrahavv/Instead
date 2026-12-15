@@ -1,11 +1,14 @@
 import { evaluateComparison } from '../../lib/compareEngine.mjs';
 import { validateComparisonParams, MEMO_PROGRAM_ID } from '../../lib/catalog.mjs';
-import { isValidSolanaAddress } from '../../lib/preSwapCheck.mjs';
+import { isValidSolanaAddress, decodeBase58 } from '../../lib/preSwapCheck.mjs';
 import { checkRateLimit } from '../../lib/rateLimit.mjs';
 
-const DEVNET_RPC = process.env.SOLANA_DEVNET_RPC_URL || 'https://api.devnet.solana.com';
-const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const DEVNET_RPCS = [
+  process.env.SOLANA_DEVNET_RPC_URL,
+  'https://api.devnet.solana.com'
+].filter(Boolean);
 const MAX_BODY_BYTES = 8192;
+const DEFAULT_PUBLIC_ORIGIN = 'https://insteadsol.vercel.app';
 
 const ACTIONS_CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -24,33 +27,25 @@ function setActionHeaders(res) {
   res.setHeader('Cache-Control', 'no-store');
 }
 
-function decodeBase58(str) {
-  if (typeof str !== 'string' || !str.length) throw new Error('Invalid base58 string');
-  let num = 0n;
-  for (const ch of str) {
-    const idx = BASE58_ALPHABET.indexOf(ch);
-    if (idx < 0) throw new Error('Invalid base58 character');
-    num = num * 58n + BigInt(idx);
+function resolveSafeOrigin(req) {
+  if (process.env.PUBLIC_ORIGIN) {
+    return process.env.PUBLIC_ORIGIN.trim().replace(/\/+$/, '');
   }
-  const bytes = [];
-  while (num > 0n) {
-    bytes.push(Number(num & 0xffn));
-    num >>= 8n;
+  const rawHost = String(req.headers.host || 'localhost:3000').trim().toLowerCase();
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/.test(rawHost)) {
+    return `http://${rawHost}`;
   }
-  bytes.reverse();
-  let leadingZeros = 0;
-  for (const ch of str) {
-    if (ch === '1') leadingZeros++;
-    else break;
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.vercel\.app$/.test(rawHost)) {
+    return `https://${rawHost}`;
   }
-  return Buffer.concat([Buffer.alloc(leadingZeros, 0), Buffer.from(bytes)]);
+  return DEFAULT_PUBLIC_ORIGIN;
 }
 
 function encodeCompactU16(len) {
   const out = [];
-  let rem = len;
-  while (true) {
-    let elem = rem & 0x7f;
+  let rem = Math.max(0, Math.min(65535, Number(len) || 0));
+  for (let i = 0; i < 3; i++) {
+    const elem = rem & 0x7f;
     rem >>= 7;
     if (rem === 0) {
       out.push(elem);
@@ -96,27 +91,41 @@ async function fetchLatestDevnetBlockhash() {
   if (process.env.INSTEAD_OFFLINE_FIXTURES === '1') {
     return '11111111111111111111111111111111';
   }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-  try {
-    const res = await fetch(DEVNET_RPC, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'getLatestBlockhash',
-        params: [{ commitment: 'confirmed' }]
-      }),
-      signal: controller.signal
-    });
-    const json = await res.json();
-    const bh = json?.result?.value?.blockhash;
-    if (!bh) throw new Error('Could not fetch Solana Devnet blockhash');
-    return bh;
-  } finally {
-    clearTimeout(timer);
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    for (const rpcUrl of DEVNET_RPCS) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const res = await fetch(rpcUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'getLatestBlockhash',
+            params: [{ commitment: 'confirmed' }]
+          }),
+          signal: controller.signal
+        });
+        if (!res.ok) {
+          throw new Error(`Devnet RPC HTTP ${res.status}`);
+        }
+        const json = await res.json();
+        const bh = json?.result?.value?.blockhash;
+        if (!bh) throw new Error('Could not fetch Solana Devnet blockhash');
+        return bh;
+      } catch (err) {
+        lastErr = err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    if (attempt === 0) {
+      await new Promise((r) => setTimeout(r, 300));
+    }
   }
+  throw lastErr || new Error('Could not fetch Solana Devnet blockhash');
 }
 
 async function readJsonBody(req) {
@@ -182,9 +191,7 @@ export default async function handler(req, res) {
     return;
   }
 
-  const proto = req.headers['x-forwarded-proto'] || 'http';
-  const host = req.headers.host || 'localhost:3000';
-  const origin = `${proto}://${host}`;
+  const origin = resolveSafeOrigin(req);
   let url;
   try {
     url = new URL(req.url || '/', origin);
@@ -269,9 +276,9 @@ export default async function handler(req, res) {
 
       res.statusCode = 200;
       res.end(JSON.stringify(payload));
-    } catch (err) {
+    } catch {
       res.statusCode = 502;
-      res.end(JSON.stringify({ message: err?.message || 'Blink metadata error' }));
+      res.end(JSON.stringify({ message: 'Market data feed temporarily unavailable' }));
     }
     return;
   }
@@ -286,15 +293,7 @@ export default async function handler(req, res) {
     try {
       const body = await readJsonBody(req);
       const account = String(body?.account || '').trim();
-      let pubkeyBytes = null;
-      if (isValidSolanaAddress(account)) {
-        try {
-          pubkeyBytes = decodeBase58(account);
-        } catch {
-          pubkeyBytes = null;
-        }
-      }
-      if (!pubkeyBytes || pubkeyBytes.length !== 32) {
+      if (!isValidSolanaAddress(account)) {
         res.statusCode = 400;
         res.end(JSON.stringify({ message: 'Valid 32-byte base58 Solana account public key is required' }));
         return;

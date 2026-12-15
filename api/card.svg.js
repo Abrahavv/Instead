@@ -4,6 +4,7 @@ import { renderComparisonCardSvg } from '../lib/card.mjs';
 import { checkRateLimit } from '../lib/rateLimit.mjs';
 
 export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET') {
     res.statusCode = 405;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');

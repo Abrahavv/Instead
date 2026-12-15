@@ -594,6 +594,25 @@ a {
   font-weight: 600;
 }
 
+.mode-toggle-xs .mode-btn {
+  padding: 4px 9px;
+  font-size: 11px;
+}
+
+.broker-regime-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  flex-wrap: wrap;
+}
+
+.input-wrap.is-invalid {
+  border-color: var(--neg);
+}
+
 .preset-btn {
   padding: 6px 10px;
   border-radius: var(--radius-sm);

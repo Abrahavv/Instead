@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/style.css?v=3" />
+  <link rel="stylesheet" href="/style.css?v=4" />
 </head>
 <body id="top">
   <div class="shell">
@@ -270,10 +270,10 @@
               <dd class="mono warn" id="colTradfiFriction">--</dd>
             </div>
           </dl>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap">
-            <div class="seg-group" role="group" aria-label="Broker fee regime">
-              <button class="seg-btn active" data-broker="global" type="button" style="padding:4px 8px;font-size:11px">Global FX</button>
-              <button class="seg-btn" data-broker="us" type="button" style="padding:4px 8px;font-size:11px">US $0-Fee</button>
+          <div class="broker-regime-bar">
+            <div class="mode-toggle mode-toggle-xs" role="group" aria-label="Broker fee regime">
+              <button class="mode-btn active" data-broker="global" type="button">Global FX</button>
+              <button class="mode-btn" data-broker="us" type="button">US $0-Fee</button>
             </div>
             <span class="tiny muted mono" id="colTradfiModelNote">0.75% FX + &le;$15 wire</span>
           </div>
@@ -305,7 +305,10 @@
               <span class="eyebrow accent-sky">LIVE PRICE &amp; SAFETY CHECK</span>
               <h2 class="panel-title" id="transparencyTitle">Live Market Transparency</h2>
             </div>
-            <a class="pill" id="poolExplorerLink" href="https://www.geckoterminal.com/solana" target="_blank" rel="noopener noreferrer">Inspect Pool ↗</a>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <a class="pill" id="assetSolscanLink" href="https://solscan.io" target="_blank" rel="noopener noreferrer">Solscan ↗</a>
+              <a class="pill" id="poolExplorerLink" href="https://www.geckoterminal.com/solana" target="_blank" rel="noopener noreferrer">Inspect Pool ↗</a>
+            </div>
           </div>
           <div class="transparency-grid">
             <div class="stat-box">
@@ -716,6 +719,6 @@
 
   <div class="toast mono" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/app.js?v=6"></script>
+  <script type="module" src="/app.js?v=7"></script>
 </body>
 </html>

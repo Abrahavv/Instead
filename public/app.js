@@ -1,7 +1,6 @@
 const MEMO_PROGRAM_ID = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
-const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const DEVNET_RPC = 'https://api.devnet.solana.com';
-const MAINNET_RPC = 'https://api.mainnet-beta.solana.com';
+const MAINNET_RPCS = ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com'];
 
 const PROFILE_ART = {
   micro: { src: '/cafe.png', tintClass: 'tint-micro', alt: 'Daily Coffee' },
@@ -64,7 +63,8 @@ const state = {
   data: null,
   wallet: null,
   walletBalances: null,
-  lastCheckedReport: null
+  lastCheckedReport: null,
+  lastAutoCheckedMint: ''
 };
 
 // Strictly validated hydration from shareable URL query params
@@ -169,12 +169,27 @@ function encodeBase58(bytes) {
   const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
   let x = BigInt('0x' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''));
   let out = '';
-  while (x > 0n) {
+  for (let step = 0; step < 128 && x > 0n; step++) {
     out = ALPHABET[Number(x % 58n)] + out;
     x /= 58n;
   }
   for (let i = 0; i < bytes.length && bytes[i] === 0; i++) out = '1' + out;
   return out;
+}
+
+function formatAtomicBigInt(rawAmountStr, decimals, displayScale = 5) {
+  try {
+    const amt = BigInt(rawAmountStr || '0');
+    if (amt <= 0n) return '0';
+    const dec = Math.max(0, Number(decimals || 0));
+    const divisor = 10n ** BigInt(dec);
+    const whole = amt / divisor;
+    const rem = amt % divisor;
+    const frac = rem.toString().padStart(dec, '0').slice(0, displayScale);
+    return frac ? `${whole}.${frac}` : `${whole}`;
+  } catch {
+    return '0';
+  }
 }
 
 function escHtml(s) {
@@ -434,7 +449,10 @@ function renderComparison(d) {
   const thumbEl = document.getElementById('liveCardThumb');
   if (thumbEl) thumbEl.src = cardUrl;
 
-  runPreSwapCheck(d.asset.mint);
+  if (!state.lastCheckedReport || state.lastAutoCheckedMint !== d.asset.mint) {
+    state.lastAutoCheckedMint = d.asset.mint;
+    runPreSwapCheck(d.asset.mint);
+  }
 
   renderAssetPills(d.assetsOverview);
   renderPortfolioSection();
@@ -481,10 +499,7 @@ function renderComparison(d) {
   const advUsd = Number(d.solanaColumn.solanaAdvantageUsd ?? 0);
 
   document.getElementById('colSolanaBadge').textContent = `${d.asset.symbol} · ${d.asset.issuer}`;
-  document.getElementById('colSolanaValue').textContent = fmtUsd(
-    d.solanaColumn.projectedValueUsd,
-    d.solanaColumn.projectedValueUsd >= 10000 ? 0 : 2
-  );
+  document.getElementById('colSolanaValue').textContent = fmtUsd(d.solanaColumn.projectedValueUsd, 2);
   const retEl = document.getElementById('colSolanaReturn');
   retEl.textContent =
     gainUsd >= 0
@@ -536,10 +551,7 @@ function renderComparison(d) {
   clockEl.textContent = d.tradfiColumn.marketStatus.label;
   clockEl.className = `tag-pill ${d.tradfiColumn.marketStatus.isOpen ? 'pos' : 'neg'}`;
 
-  document.getElementById('colTradfiValue').textContent = fmtUsd(
-    d.tradfiColumn.netProjectedValueUsd,
-    d.tradfiColumn.netProjectedValueUsd >= 10000 ? 0 : 2
-  );
+  document.getElementById('colTradfiValue').textContent = fmtUsd(d.tradfiColumn.netProjectedValueUsd, 2);
   document.getElementById('colTradfiSub').textContent = `Ref: ${d.asset.tradfiRef}`;
   const entryEl = document.getElementById('colTradfiEntry');
   entryEl.textContent = d.tradfiColumn.entryVerdict;
@@ -564,6 +576,10 @@ function renderComparison(d) {
   renderGrowthCurveSvg(d);
 
   document.getElementById('transparencyTitle').textContent = `${d.asset.symbol} (${d.asset.name}) Price Check`;
+  const assetSolscanEl = document.getElementById('assetSolscanLink');
+  if (assetSolscanEl && d.asset.mint) {
+    assetSolscanEl.href = `https://solscan.io/token/${encodeURIComponent(d.asset.mint)}`;
+  }
   if (d.asset.topPoolAddress) {
     document.getElementById('poolExplorerLink').href = `https://www.geckoterminal.com/solana/pools/${encodeURIComponent(d.asset.topPoolAddress)}`;
   }
@@ -668,24 +684,30 @@ function renderPortfolioSection() {
   document.getElementById('pfSolBal').textContent = `SOL: ${Number(wb.solBalance || 0).toFixed(3)}`;
 }
 
+let walletBalAbort = null;
 async function fetchConnectedWalletBalances(extraMint = '') {
+  if (walletBalAbort) walletBalAbort.abort();
   if (!state.wallet?.pubkey) {
     state.walletBalances = null;
     renderPortfolioSection();
     if (state.data?.assetsOverview) renderAssetPills(state.data.assetsOverview);
     return;
   }
+  walletBalAbort = new AbortController();
+  const signal = walletBalAbort.signal;
   renderPortfolioSection();
   try {
     const qs = new URLSearchParams({ wallet: state.wallet.pubkey });
     if (extraMint) qs.set('mint', extraMint);
-    const res = await fetch(`/api/wallet-balances?${qs.toString()}`);
+    const res = await fetch(`/api/wallet-balances?${qs.toString()}`, { signal });
     if (!res.ok) return;
     const json = await res.json();
     state.walletBalances = json;
     renderPortfolioSection();
     if (state.data?.assetsOverview) renderAssetPills(state.data.assetsOverview);
-  } catch {}
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+  }
 }
 
 // Wallet UI & Connection
@@ -701,8 +723,9 @@ function updateWalletUi() {
       `${state.wallet.pubkey.slice(0, 4)}...${state.wallet.pubkey.slice(-4)}`;
     const iconEl = document.getElementById('walletActiveIcon');
     if (iconEl) {
-      if (state.wallet.icon) {
-        iconEl.src = state.wallet.icon;
+      const safeWalletIcon = safeImgUrl(state.wallet.icon, true);
+      if (safeWalletIcon) {
+        iconEl.src = safeWalletIcon;
         iconEl.hidden = false;
       } else {
         iconEl.hidden = true;
@@ -844,8 +867,67 @@ async function disconnectWallet() {
   showToast('Wallet disconnected');
 }
 
-async function signAndSendDevnetTxBytes(serializedBytes) {
-  const web3 = await import('https://esm.sh/@solana/web3.js@1.95.8');
+let cachedWeb3Promise = null;
+function loadSolanaWeb3() {
+  if (!cachedWeb3Promise) {
+    cachedWeb3Promise = import('https://esm.sh/@solana/web3.js@1.95.8').catch((err) => {
+      cachedWeb3Promise = null;
+      throw err;
+    });
+  }
+  return cachedWeb3Promise;
+}
+
+async function confirmSignatureBounded(conn, signature, blockhashCtx = null, timeoutMs = 25_000) {
+  let timer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Transaction confirmation timed out — check Solscan')), timeoutMs);
+  });
+  try {
+    if (blockhashCtx?.blockhash && blockhashCtx?.lastValidBlockHeight) {
+      const res = await Promise.race([
+        conn.confirmTransaction(
+          {
+            signature,
+            blockhash: blockhashCtx.blockhash,
+            lastValidBlockHeight: blockhashCtx.lastValidBlockHeight
+          },
+          'confirmed'
+        ),
+        timeoutPromise
+      ]);
+      if (res?.value?.err) {
+        throw new Error(`Onchain execution failed: ${JSON.stringify(res.value.err)}`);
+      }
+      return signature;
+    }
+
+    const deadline = Date.now() + timeoutMs;
+    for (let poll = 0; poll < 22 && Date.now() < deadline; poll++) {
+      const stRes = await Promise.race([conn.getSignatureStatuses([signature]), timeoutPromise]);
+      const st = stRes?.value?.[0];
+      if (st?.err) {
+        throw new Error(`Onchain execution failed: ${JSON.stringify(st.err)}`);
+      }
+      if (st?.confirmationStatus === 'confirmed' || st?.confirmationStatus === 'finalized') {
+        return signature;
+      }
+      if (blockhashCtx?.lastValidBlockHeight) {
+        const bh = await Promise.race([conn.getBlockHeight('confirmed'), timeoutPromise]);
+        if (bh > blockhashCtx.lastValidBlockHeight) {
+          throw new Error('Transaction blockhash expired before confirmation — please retry');
+        }
+      }
+      await new Promise((r) => setTimeout(r, 1100));
+    }
+    throw new Error('Transaction confirmation timed out — check Solscan');
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function signAndSendDevnetTxBytes(serializedBytes, blockhashCtx = null) {
+  const web3 = await loadSolanaWeb3();
   const conn = new web3.Connection(DEVNET_RPC, 'confirmed');
   const payer = new web3.PublicKey(state.wallet.pubkey);
   const bal = await conn.getBalance(payer);
@@ -857,10 +939,11 @@ async function signAndSendDevnetTxBytes(serializedBytes) {
     if (sw.features['solana:signTransaction']?.signTransaction) {
       const [out] = await sw.features['solana:signTransaction'].signTransaction({
         transaction: serializedBytes,
-        account: acct
+        account: acct,
+        chain: 'solana:devnet'
       });
       const sig = await conn.sendRawTransaction(out.signedTransaction);
-      await conn.confirmTransaction(sig, 'confirmed');
+      await confirmSignatureBounded(conn, sig, blockhashCtx);
       return sig;
     }
     if (sw.features['solana:signAndSendTransaction']?.signAndSendTransaction) {
@@ -869,7 +952,9 @@ async function signAndSendDevnetTxBytes(serializedBytes) {
         account: acct,
         chain: 'solana:devnet'
       });
-      return typeof out.signature === 'string' ? out.signature : encodeBase58(out.signature);
+      const sig = typeof out.signature === 'string' ? out.signature : encodeBase58(out.signature);
+      await confirmSignatureBounded(conn, sig, blockhashCtx);
+      return sig;
     }
     throw new Error(`${sw.name} does not support Solana signing`);
   }
@@ -879,11 +964,13 @@ async function signAndSendDevnetTxBytes(serializedBytes) {
   if (typeof p.signTransaction === 'function') {
     const signed = await p.signTransaction(tx);
     const sig = await conn.sendRawTransaction(signed.serialize());
-    await conn.confirmTransaction(sig, 'confirmed');
+    await confirmSignatureBounded(conn, sig, blockhashCtx);
     return sig;
   }
   const resp = await p.signAndSendTransaction(tx);
-  return typeof resp === 'string' ? resp : resp.signature;
+  const sig = typeof resp === 'string' ? resp : resp.signature;
+  await confirmSignatureBounded(conn, sig, blockhashCtx);
+  return sig;
 }
 
 async function requestDevnetAirdrop() {
@@ -896,10 +983,11 @@ async function requestDevnetAirdrop() {
   btn.disabled = true;
   btn.textContent = 'Requesting...';
   try {
-    const web3 = await import('https://esm.sh/@solana/web3.js@1.95.8');
+    const web3 = await loadSolanaWeb3();
     const conn = new web3.Connection(DEVNET_RPC, 'confirmed');
+    const latest = await conn.getLatestBlockhash('confirmed');
     const sig = await conn.requestAirdrop(new web3.PublicKey(state.wallet.pubkey), 0.05 * web3.LAMPORTS_PER_SOL);
-    await conn.confirmTransaction(sig, 'confirmed');
+    await confirmSignatureBounded(conn, sig, latest);
     showToast('Received free Devnet test fee (0.05 SOL)!');
   } catch (err) {
     showError(`Test faucet busy (${err.message}). Get free test SOL at https://faucet.solana.com`);
@@ -909,7 +997,22 @@ async function requestDevnetAirdrop() {
   }
 }
 
+function flushPendingAmountInput() {
+  const amtEl = document.getElementById('amountInput');
+  if (!amtEl) return;
+  const v = Number(amtEl.value);
+  if (!Number.isFinite(v) || v < 1) {
+    amtEl.value = state.amount;
+    amtEl.parentElement?.classList.remove('is-invalid');
+  } else {
+    state.amount = Number(Math.min(10_000_000, v).toFixed(2));
+    amtEl.value = state.amount;
+    amtEl.parentElement?.classList.remove('is-invalid');
+  }
+}
+
 async function signDevnetMemoReceipt() {
+  flushPendingAmountInput();
   if (!state.data) return;
   if (!state.wallet) {
     openWalletModal();
@@ -921,7 +1024,7 @@ async function signDevnetMemoReceipt() {
   btn.disabled = true;
   btn.textContent = 'Saving Receipt...';
   try {
-    const web3 = await import('https://esm.sh/@solana/web3.js@1.95.8');
+    const web3 = await loadSolanaWeb3();
     const conn = new web3.Connection(DEVNET_RPC, 'confirmed');
     const payer = new web3.PublicKey(state.wallet.pubkey);
     const ix = new web3.TransactionInstruction({
@@ -929,11 +1032,11 @@ async function signDevnetMemoReceipt() {
       programId: new web3.PublicKey(MEMO_PROGRAM_ID),
       data: new TextEncoder().encode(state.data.proof.memoPayload)
     });
-    const { blockhash } = await conn.getLatestBlockhash('confirmed');
-    const tx = new web3.Transaction({ recentBlockhash: blockhash, feePayer: payer }).add(ix);
+    const latest = await conn.getLatestBlockhash('confirmed');
+    const tx = new web3.Transaction({ recentBlockhash: latest.blockhash, feePayer: payer }).add(ix);
     const serialized = new Uint8Array(tx.serialize({ requireAllSignatures: false, verifySignatures: false }));
 
-    const sig = await signAndSendDevnetTxBytes(serialized);
+    const sig = await signAndSendDevnetTxBytes(serialized, latest);
 
     const box = document.getElementById('txResultBox');
     box.innerHTML = `
@@ -952,37 +1055,15 @@ async function signDevnetMemoReceipt() {
 
 async function checkMainnetUsdcPreflight(pubkey, neededUsd) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
+  const timer = setTimeout(() => controller.abort(), 7000);
   try {
-    const [balRes, tokRes] = await Promise.all([
-      fetch(MAINNET_RPC, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [pubkey] }),
-        signal: controller.signal
-      }),
-      fetch(MAINNET_RPC, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 2,
-          method: 'getTokenAccountsByOwner',
-          params: [pubkey, { mint: USDC_MINT }, { encoding: 'jsonParsed' }]
-        }),
-        signal: controller.signal
-      })
-    ]);
-    if (!balRes.ok || !tokRes.ok) return { checked: false };
-    const balJson = await balRes.json();
-    const tokJson = await tokRes.json();
-    if (balJson.error || tokJson.error) return { checked: false };
-
-    const sol = (balJson?.result?.value || 0) / 1e9;
-    const usdc = (tokJson?.result?.value || []).reduce(
-      (sum, acc) => sum + Number(acc?.account?.data?.parsed?.info?.tokenAmount?.uiAmount || 0),
-      0
-    );
+    const res = await fetch(`/api/wallet-balances?wallet=${encodeURIComponent(pubkey)}`, {
+      signal: controller.signal
+    });
+    if (!res.ok) return { checked: false };
+    const json = await res.json();
+    const sol = Number(json?.solBalance || 0);
+    const usdc = Number(json?.usdcBalance || 0);
     return { checked: true, sol, usdc, enoughUsdc: usdc >= neededUsd, enoughSol: sol >= 0.002 };
   } catch {
     return { checked: false };
@@ -991,7 +1072,29 @@ async function checkMainnetUsdcPreflight(pubkey, neededUsd) {
   }
 }
 
+async function confirmMainnetSwapSignature(sig, lastValidBlockHeight) {
+  try {
+    const web3 = await loadSolanaWeb3();
+    for (const rpcUrl of MAINNET_RPCS) {
+      try {
+        const conn = new web3.Connection(rpcUrl, 'confirmed');
+        await confirmSignatureBounded(conn, sig, lastValidBlockHeight ? { lastValidBlockHeight } : null, 22_000);
+        return { confirmed: true };
+      } catch (err) {
+        if (/Onchain execution failed|expired/i.test(err?.message || '')) {
+          throw err;
+        }
+      }
+    }
+    return { confirmed: false };
+  } catch (err) {
+    if (/Onchain execution failed|expired/i.test(err?.message || '')) throw err;
+    return { confirmed: false };
+  }
+}
+
 async function executeWalletJupiterSwap() {
+  flushPendingAmountInput();
   if (!state.data) return;
   if (!state.wallet) {
     openWalletModal();
@@ -1051,16 +1154,20 @@ async function executeWalletJupiterSwap() {
       });
       sig = typeof out.signature === 'string' ? out.signature : encodeBase58(out.signature);
     } else {
-      const web3 = await import('https://esm.sh/@solana/web3.js@1.95.8');
+      const web3 = await loadSolanaWeb3();
       const vtx = web3.VersionedTransaction.deserialize(rawBytes);
       const resp = await state.wallet.legacyProvider.signAndSendTransaction(vtx);
       sig = typeof resp === 'string' ? resp : resp.signature;
     }
 
-    const outTokens = (Number(data.outAmount) / 10 ** asset.decimals).toFixed(asset.decimals >= 8 ? 5 : 4);
-    box.innerHTML = `<span class="pos">✓ Order submitted: ${fmtUsd(buyAmt)} USDC → ~${escHtml(outTokens)} ${escHtml(asset.symbol)} · <a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">Solscan ↗</a></span>`;
+    btn.textContent = 'Confirming on Solana Mainnet...';
+    const conf = await confirmMainnetSwapSignature(sig, data.lastValidBlockHeight);
+    const outTokens = formatAtomicBigInt(data.outAmount, asset.decimals, asset.decimals >= 8 ? 5 : 4);
+    const statusVerb = conf.confirmed ? 'Swap confirmed' : 'Order submitted';
+    box.innerHTML = `<span class="pos">✓ ${statusVerb}: ${fmtUsd(buyAmt)} USDC → ~${escHtml(outTokens)} ${escHtml(asset.symbol)} · <a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">Solscan ↗</a></span>`;
     box.hidden = false;
     showToast(`Bought ${asset.symbol} on Solana!`);
+    fetchConnectedWalletBalances(asset.mint);
   } catch (err) {
     box.innerHTML = `<span class="neg">${escHtml(err.message)}</span>`;
     box.hidden = false;
@@ -1110,14 +1217,19 @@ async function executeBlinkPostAction(actionHref, btnEl) {
   }
 }
 
+let blinkAbort = null;
 async function loadAndRenderBlinkWidget(actionEndpointUrl) {
+  if (blinkAbort) blinkAbort.abort();
+  blinkAbort = new AbortController();
+  const signal = blinkAbort.signal;
+
   const host = document.getElementById('blinkWidgetHost');
   const statusEl = document.getElementById('blinkTxStatus');
   statusEl.hidden = true;
   host.innerHTML = '<div class="mono muted tiny">Loading live Solana Action card...</div>';
 
   try {
-    const res = await fetch(actionEndpointUrl);
+    const res = await fetch(actionEndpointUrl, { signal });
     const meta = await res.json();
     if (!res.ok) throw new Error(meta.message || `HTTP ${res.status}`);
 
@@ -1176,11 +1288,13 @@ async function loadAndRenderBlinkWidget(actionEndpointUrl) {
       });
     }
   } catch (err) {
+    if (err?.name === 'AbortError') return;
     host.innerHTML = `<div class="neg mono tiny">Failed to load Blink metadata: ${escHtml(err.message)}</div>`;
   }
 }
 
 function openBlinkModal() {
+  flushPendingAmountInput();
   const modal = document.getElementById('blink-modal');
   const dialLink = document.getElementById('blinkDialExternalLink');
   const localHint = document.getElementById('blinkLocalHint');
@@ -1241,10 +1355,11 @@ async function downloadPng() {
 }
 
 function openShareModal() {
+  flushPendingAmountInput();
   if (!state.data) return;
   document.getElementById('modal-img').src = buildCardUrl();
   document.getElementById('modal-title').textContent =
-    `${state.data.input.itemLabel} vs. ${state.data.asset.symbol} · ${fmtUsd(state.data.solanaColumn.projectedValueUsd, 0)}`;
+    `${state.data.input.itemLabel} vs. ${state.data.asset.symbol} · ${fmtUsd(state.data.solanaColumn.projectedValueUsd, 2)}`;
   const copyBtn = document.getElementById('modal-copy-png');
   copyBtn.textContent = '1. Copy PNG Image';
   document.getElementById('card-modal').hidden = false;
@@ -1458,7 +1573,11 @@ document.querySelectorAll('[data-profile]').forEach((btn) => {
 let inputDebounce = null;
 document.getElementById('amountInput')?.addEventListener('input', (e) => {
   const v = Number(e.target.value);
-  if (!Number.isFinite(v) || v < 1) return;
+  if (!Number.isFinite(v) || v < 1) {
+    e.target.parentElement?.classList.add('is-invalid');
+    return;
+  }
+  e.target.parentElement?.classList.remove('is-invalid');
   state.amount = Number(Math.min(10_000_000, v).toFixed(2));
   state.item = 'custom';
   renderPresets();
@@ -1466,14 +1585,8 @@ document.getElementById('amountInput')?.addEventListener('input', (e) => {
   inputDebounce = setTimeout(runComparison, 300);
 });
 
-document.getElementById('amountInput')?.addEventListener('blur', (e) => {
-  const v = Number(e.target.value);
-  if (!Number.isFinite(v) || v < 1) {
-    e.target.value = state.amount;
-  } else {
-    state.amount = Number(Math.min(10_000_000, v).toFixed(2));
-    e.target.value = state.amount;
-  }
+document.getElementById('amountInput')?.addEventListener('blur', () => {
+  flushPendingAmountInput();
 });
 
 document.querySelectorAll('[data-freq]').forEach((btn) => {
@@ -1573,7 +1686,7 @@ document.getElementById('modal-open-x')?.addEventListener('click', () => {
   const retSign = d.solanaColumn.returnPct >= 0 ? '+' : '';
   const adv = d.solanaColumn.solanaAdvantageUsd;
   const savLine = adv > 0 ? ` (saves +${fmtUsd(adv)} vs. traditional broker)` : '';
-  const txt = `${d.input.itemLabel} (${fmtUsd(d.spendColumn.totalSpentUsd, 0)}) → $0 left if spent.\n\nOwned in ${d.asset.symbol} on @solana instead: ${fmtUsd(d.solanaColumn.projectedValueUsd, 0)} (${retSign}${d.solanaColumn.returnPct.toFixed(1)}%)${savLine} — 24/7 from $1.\n\nReal data powered by @coingecko_api · @superteam`;
+  const txt = `${d.input.itemLabel} (${fmtUsd(d.spendColumn.totalSpentUsd, 2)}) → $0 left if spent.\n\nOwned in ${d.asset.symbol} on @solana instead: ${fmtUsd(d.solanaColumn.projectedValueUsd, 2)} (${retSign}${d.solanaColumn.returnPct.toFixed(1)}%)${savLine} — 24/7 from $1.\n\nReal data powered by @coingecko_api · @superteam`;
   window.open(
     `https://twitter.com/intent/tweet?text=${encodeURIComponent(txt)}&url=${encodeURIComponent(window.location.href)}`,
     '_blank',

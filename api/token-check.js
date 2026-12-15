@@ -3,7 +3,7 @@ import { checkRateLimit } from '../lib/rateLimit.mjs';
 
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=45, stale-while-revalidate=120');
+  res.setHeader('Cache-Control', 'no-store');
 
   if (req.method !== 'GET') {
     res.statusCode = 405;
@@ -30,17 +30,18 @@ export default async function handler(req, res) {
   const mint = (url.searchParams.get('mint') || '').trim();
   if (!isValidSolanaAddress(mint)) {
     res.statusCode = 400;
-    res.end(JSON.stringify({ error: 'Invalid Solana token address (expected 32–44 base58 characters)' }));
+    res.end(JSON.stringify({ error: 'Invalid Solana token address (expected valid 32-byte base58 public key)' }));
     return;
   }
 
   try {
     const report = await runPreSwapTokenCheck(mint);
     res.statusCode = 200;
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=45, stale-while-revalidate=120');
     res.end(JSON.stringify(report));
   } catch (err) {
-    const status = err?.statusCode === 404 || /not found/i.test(err?.message || '') ? 404 : 502;
-    res.statusCode = status;
-    res.end(JSON.stringify({ error: status === 404 ? err.message : 'Pre-swap check failed' }));
+    const isNotFound = err?.statusCode === 404;
+    res.statusCode = isNotFound ? 404 : 502;
+    res.end(JSON.stringify({ error: isNotFound ? 'Token not found on Solana via CoinGecko Onchain API' : 'Pre-swap check failed' }));
   }
 }

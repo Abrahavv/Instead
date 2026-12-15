@@ -5,8 +5,13 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { ASSETS, PROFILES } from '../lib/catalog.mjs';
 import { fetchHistoricalSeries, getCacheStats } from '../lib/coingecko.mjs';
-import { evaluateComparison, computeTradFiFrictionCents, computePriceImpactBps } from '../lib/compareEngine.mjs';
-import { runPreSwapTokenCheck } from '../lib/preSwapCheck.mjs';
+import {
+  evaluateComparison,
+  computeTradFiFrictionCents,
+  computeCompoundedTradFiFrictionCents,
+  computePriceImpactBps
+} from '../lib/compareEngine.mjs';
+import { runPreSwapTokenCheck, isValidSolanaAddress } from '../lib/preSwapCheck.mjs';
 import jupiterSwapHandler from '../api/jupiter-swap.js';
 import actionInsteadHandler from '../api/actions/instead.js';
 
@@ -16,7 +21,7 @@ if (process.argv.includes('--offline')) {
 const IS_OFFLINE = process.env.INSTEAD_OFFLINE_FIXTURES === '1';
 const PORT = IS_OFFLINE ? 3496 : 3498;
 
-console.log(`=== Instead · 14-Suite Automated Quant, Security & Solana Verification (${IS_OFFLINE ? 'OFFLINE FIXTURES' : 'LIVE API'}) ===\n`);
+console.log(`=== Instead · 15-Suite Automated Quant, Security & Solana Verification (${IS_OFFLINE ? 'OFFLINE FIXTURES' : 'LIVE API'}) ===\n`);
 
 // 1. Catalog Invariants
 assert.equal(PROFILES.length, 3, 'Must define exactly 3 human profiles');
@@ -28,7 +33,7 @@ for (const a of ASSETS) {
   assert.ok(a.mint && a.mint.length >= 32, `Invalid SPL mint for ${a.symbol}`);
   assert.ok(a.fallbackIcon?.startsWith('https://coin-images.coingecko.com/'), `Missing icon for ${a.symbol}`);
 }
-console.log('✓ [1/14] Catalog invariants verified (3 profiles, 5 Solana SPL/Token-2022 assets)');
+console.log('✓ [1/15] Catalog invariants verified (3 profiles, 5 Solana SPL/Token-2022 assets)');
 
 // 2. Zero-Leak Security Audit + CoinGecko Attribution Link + Zero Dead DOM IDs
 const publicDir = path.resolve(process.cwd(), 'public');
@@ -46,7 +51,7 @@ const dynamicIds = new Set(['blinkPrimaryExecBtn', 'blinkCustomSubmitBtn', 'blin
 const jsIds = [...new Set([...js.matchAll(/getElementById\('([^']+)'\)/g)].map((m) => m[1]))];
 const orphanedIds = jsIds.filter((id) => !dynamicIds.has(id) && !new RegExp(`id=["']${id}["']`).test(html));
 assert.deepEqual(orphanedIds, [], `Orphaned DOM IDs found in app.js: ${orphanedIds.join(', ')}`);
-console.log('✓ [2/14] Security audit, clickable CoinGecko attribution & zero dead DOM IDs verified');
+console.log('✓ [2/15] Security audit, clickable CoinGecko attribution & zero dead DOM IDs verified');
 
 // 3. CoinGecko Calendar-Day Deduplication & Bounded Cache Check
 const hist1y = await fetchHistoricalSeries('apple-xstock', 365);
@@ -54,7 +59,7 @@ const uniqueDates = new Set(hist1y.points.map((p) => p.date));
 assert.equal(hist1y.points.length, uniqueDates.size, 'Historical series must contain strictly 1 point per UTC calendar day');
 assert.ok(hist1y.points.length >= 300 && hist1y.points.length <= 366, `Unexpected 1Y point count: ${hist1y.points.length}`);
 assert.ok(getCacheStats().entries <= getCacheStats().maxEntries, 'Bounded cache must stay within maxEntries');
-console.log(`✓ [3/14] CoinGecko UTC day dedup (${hist1y.points.length} days) & bounded LRU cache verified`);
+console.log(`✓ [3/15] CoinGecko UTC day dedup (${hist1y.points.length} days) & bounded LRU cache verified`);
 
 // 4. TradFi Friction Smooth Monotonicity & Zero-$100-Cliff Check
 let prevFee = 0;
@@ -65,7 +70,7 @@ for (const usd of [1, 5, 10, 50, 99, 100, 101, 249, 1000, 250000]) {
 }
 const diffAt100Cents = computeTradFiFrictionCents(100 * 100) - computeTradFiFrictionCents(99 * 100);
 assert.ok(diffAt100Cents <= 15, `Detected discontinuous fee cliff between $99 and $100: ${diffAt100Cents} cents`);
-console.log(`✓ [4/14] Smooth TradFi friction curve verified ($99→$100 delta = $${(diffAt100Cents / 100).toFixed(2)})`);
+console.log(`✓ [4/15] Smooth TradFi friction curve verified ($99→$100 delta = $${(diffAt100Cents / 100).toFixed(2)})`);
 
 // 5. BigInt Cent-Exact Conservation & Adverse-Only Spread Accounting
 const [rDefault1, rDefault2] = await Promise.all([
@@ -110,7 +115,7 @@ for (const r of [rDefault1, rMicro, rLambo]) {
     assert.equal(r.solanaColumn.adverseSpreadBps, 0, 'Negative DEX spread discount must not be penalized as a fee');
   }
 }
-console.log(`✓ [5/14] BigInt cent-exact conservation & adverse-only spread verified (${rDefault1.dataSource.plan})`);
+console.log(`✓ [5/15] BigInt cent-exact conservation & adverse-only spread verified (${rDefault1.dataSource.plan})`);
 
 // 6. Start Server & Verify Static Assets, Security Headers, Path Traversal & Malformed URIs
 const srv = spawn('node', ['server.mjs'], {
@@ -146,7 +151,7 @@ try {
   assert.equal(travStatus, 403, 'Path traversal attempt must return 403 Forbidden');
   const badPct = await fetch(`http://localhost:${PORT}/%E0%A4%A`);
   assert.equal(badPct.status, 400, 'Malformed URI must return 400 Bad Request');
-  console.log('✓ [6/14] Static assets, security headers, path traversal (403) & malformed URI (400) verified');
+  console.log('✓ [6/15] Static assets, security headers, path traversal (403) & malformed URI (400) verified');
 
   // 7. /api/compare, /api/card.svg (405 POST + PNG + broker curve), Jupiter Allowlists & Malformed JSON (400)
   const cmpRes = await fetch(`http://localhost:${PORT}/api/compare?profile=gear&item=airpods&amount=249&freq=once&horizon=1y`);
@@ -184,7 +189,7 @@ try {
     })
   });
   assert.equal(blockedSwap.status, 403, 'Non-allowlisted swap mint must return 403');
-  console.log('✓ [7/14] /api/compare, /api/card.svg (405 + curve), Jupiter allowlists (403) & malformed JSON (400) verified');
+  console.log('✓ [7/15] /api/compare, /api/card.svg (405 + curve), Jupiter allowlists (403) & malformed JSON (400) verified');
 
   // 8. Pre-Swap Token Check Parity & Quote-Token Pool Handling (WSOL + AAPLx)
   const psRes = await fetch(`http://localhost:${PORT}/api/token-check?mint=XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp`);
@@ -201,14 +206,14 @@ try {
 
   const badPs = await fetch(`http://localhost:${PORT}/api/token-check?mint=not-a-valid-mint`);
   assert.equal(badPs.status, 400, 'Invalid Solana address must return 400');
-  console.log('✓ [8/14] Pre-Swap parity (AAPLx) & quote_token pool inversion (WSOL) verified');
+  console.log('✓ [8/15] Pre-Swap parity (AAPLx) & quote_token pool inversion (WSOL) verified');
 
   // 9. /api/wallet-balances Input & Method Validation
   const badBal = await fetch(`http://localhost:${PORT}/api/wallet-balances?wallet=invalid`);
   assert.equal(badBal.status, 400, 'Invalid wallet address must return 400');
   const postBal = await fetch(`http://localhost:${PORT}/api/wallet-balances`, { method: 'POST' });
   assert.equal(postBal.status, 405, 'POST /api/wallet-balances must return 405');
-  console.log('✓ [9/14] /api/wallet-balances 400/405 validation verified');
+  console.log('✓ [9/15] /api/wallet-balances 400/405 validation verified');
 
   // 10. Native Solana Blink (/api/actions/instead OPTIONS + GET profile preservation + POST tx + 400)
   const optRes = await fetch(`http://localhost:${PORT}/api/actions/instead`, { method: 'OPTIONS' });
@@ -232,7 +237,7 @@ try {
   const blinkTx = await blinkPost.json();
   assert.equal(blinkTx.type, 'transaction');
   assert.ok(typeof blinkTx.transaction === 'string' && blinkTx.transaction.length > 80);
-  console.log('✓ [10/14] Native Solana Blink (OPTIONS + GET profile + POST tx) verified');
+  console.log('✓ [10/15] Native Solana Blink (OPTIONS + GET profile + POST tx) verified');
 
   // 11. Strict HTTP 400/404 Validation Semantics across API endpoints
   for (const badQuery of [
@@ -251,7 +256,7 @@ try {
   const notFoundToken = await fetch(`http://localhost:${PORT}/api/token-check?mint=11111111111111111111111111111111`);
   assert.equal(notFoundToken.status, 404, `Unindexed Solana program address must return HTTP 404 (got ${notFoundToken.status})`);
   await notFoundToken.text();
-  console.log('✓ [11/14] Strict HTTP 400 (invalid compare/card/Blink queries) & 404 (unindexed mint) verified');
+  console.log('✓ [11/15] Strict HTTP 400 (invalid compare/card/Blink queries) & 404 (unindexed mint) verified');
 
   // 12. AMM Price Impact Monotonicity, Point-in-Time Broker Curve Parity & Honest Clamping
   const imp5 = computePriceImpactBps(5, 2_300_000, 4_000_000);
@@ -272,7 +277,7 @@ try {
   const lastCurvePt = lamboJson.curve[lamboJson.curve.length - 1];
   assert.equal(lastCurvePt.solanaValueUsd, lamboJson.solanaColumn.projectedValueUsd, 'Curve last Solana point must match column exactly ($0.00 diff)');
   assert.equal(lastCurvePt.tradfiValueUsd, lamboJson.tradfiColumn.netProjectedValueUsd, 'Curve last Broker point must match column exactly ($0.00 diff)');
-  console.log(`✓ [12/14] AMM slippage (${lamboJson.solanaColumn.priceImpactBps} bps on $250K), point-in-time Broker curve & clamped label (${lamboJson.input.effectiveHorizonLabel}) verified`);
+  console.log(`✓ [12/15] AMM slippage (${lamboJson.solanaColumn.priceImpactBps} bps on $250K), point-in-time Broker curve & clamped label (${lamboJson.input.effectiveHorizonLabel}) verified`);
 
   // 13. Blink Base58 400, Vercel Pre-Parsed 413 Enforcement, Profile Default Amounts, Wallet Mint 400 & CSP
   const rootCheck = await fetch(`http://localhost:${PORT}/`);
@@ -325,7 +330,7 @@ try {
   assert.equal(badOptMint.status, 400, 'Invalid optional mint on /api/wallet-balances must return 400');
   await badOptMint.text();
 
-  console.log('✓ [13/14] Blink Base58 400, Vercel pre-parsed 413, profile defaults ($5/$250K), optional mint 400 & CSP verified');
+  console.log('✓ [13/15] Blink Base58 400, Vercel pre-parsed 413, profile defaults ($5/$250K), optional mint 400 & CSP verified');
 
   // 14. Live Jupiter Router Price Impact, US $0-Commission Broker Mode ($0.00 fee) & X-RateLimit-* Headers
   assert.equal(computeTradFiFrictionCents(250_000 * 100, 'us'), 0, 'US $0-commission broker mode must charge $0.00 friction');
@@ -345,9 +350,81 @@ try {
   assert.equal(usJson.tradfiColumn.netProjectedValueUsd, usJson.solanaColumn.grossUnderlyingUsd, 'US $0-Fee net value must equal gross underlying ($0.00 fee)');
   const expectedImpactSrc = IS_OFFLINE ? 'constant-product-xyk-fallback' : 'jupiter-live-quote';
   assert.equal(usJson.solanaColumn.priceImpactSource, expectedImpactSrc, `Expected priceImpactSource=${expectedImpactSrc}, got ${usJson.solanaColumn.priceImpactSource}`);
-  console.log(`✓ [14/14] Price impact source (${usJson.solanaColumn.priceImpactSource}), US $0-Fee broker ($0.00) & X-RateLimit-* headers verified`);
+  console.log(`✓ [14/15] Price impact source (${usJson.solanaColumn.priceImpactSource}), US $0-Fee broker ($0.00) & X-RateLimit-* headers verified`);
 
-  console.log('\nALL 14 VERIFICATION SUITES PASSED.');
+  // 15. 10/10 Audit Hardening: 32-Byte Base58, Error no-store Cache, Host Header Defense, Static 405/204, Compounded Fee & Multi-Pool Trades
+  const overlongBase58 = 'z'.repeat(44); // Valid base58 chars & 44 len, but 33 bytes (!== 32 bytes)
+  assert.equal(isValidSolanaAddress(overlongBase58), false, '33-byte base58 string must fail 32-byte Solana PublicKey check');
+  for (const ep of [
+    `/api/token-check?mint=${overlongBase58}`,
+    `/api/wallet-balances?wallet=${overlongBase58}`
+  ]) {
+    const r = await fetch(`http://localhost:${PORT}${ep}`);
+    assert.equal(r.status, 400, `${ep} must reject 33-byte base58 with HTTP 400`);
+    assert.equal(r.headers.get('cache-control'), 'no-store', 'Error responses must emit Cache-Control: no-store');
+    await r.text();
+  }
+
+  const okCmpCache = cmpRes.headers.get('cache-control') || '';
+  assert.ok(okCmpCache.includes('s-maxage=45'), '200 OK /api/compare must emit Edge s-maxage=45');
+  const errCmp = await fetch(`http://localhost:${PORT}/api/compare?amount=-99`);
+  assert.equal(errCmp.status, 400);
+  assert.equal(errCmp.headers.get('cache-control'), 'no-store', '400 /api/compare must emit Cache-Control: no-store');
+  await errCmp.text();
+
+  const staticPost = await fetch(`http://localhost:${PORT}/`, { method: 'POST' });
+  assert.equal(staticPost.status, 405, 'POST / on static server must return 405');
+  await staticPost.text();
+
+  const actionsOpt = await fetch(`http://localhost:${PORT}/actions.json`, { method: 'OPTIONS' });
+  assert.equal(actionsOpt.status, 204, 'OPTIONS /actions.json must return 204 No Content');
+  await actionsOpt.text();
+
+  // Host Header Injection defense on Solana Blink
+  const spoofedHostMeta = await new Promise((resolve, reject) => {
+    http.get(
+      {
+        hostname: 'localhost',
+        port: PORT,
+        path: '/api/actions/instead?profile=gear&amount=249',
+        headers: { Host: 'evil.attacker.tld', 'X-Forwarded-Proto': 'http' }
+      },
+      (r) => {
+        let raw = '';
+        r.on('data', (c) => { raw += c; });
+        r.on('end', () => resolve(JSON.parse(raw)));
+      }
+    ).on('error', reject);
+  });
+  assert.ok(
+    spoofedHostMeta.icon.startsWith('https://insteadsol.vercel.app/'),
+    `Untrusted Host header must fall back to safe origin, got: ${spoofedHostMeta.icon}`
+  );
+
+  // Compounded TradFi fee symmetry & cbBTC multi-year proxy disclosure
+  const baseEntryFee = computeTradFiFrictionCents(10_000, 'global');
+  const doubledCompoundedFee = computeCompoundedTradFiFrictionCents(10_000, 20_000, 'global');
+  assert.equal(doubledCompoundedFee, baseEntryFee * 2, 'Compounded TradFi friction must scale proportionally with asset growth');
+  assert.equal(computeCompoundedTradFiFrictionCents(10_000, 20_000, 'us'), 0, 'US $0-Fee compounded friction must stay 0');
+
+  const cbBtc3y = await evaluateComparison({ profileId: 'gear', amountUsd: 249, assetId: 'cbBTC', horizonId: '3y' });
+  assert.ok(
+    cbBtc3y.honestyWarnings.some((w) => w.includes('bitcoin')),
+    'Multi-year cbBTC comparison must disclose 1:1 bitcoin spot series proxy'
+  );
+
+  if (IS_OFFLINE) {
+    // Offline WSOL fixture has 3 trades: 1 quote-pool sell (= buy WSOL $4200), 1 base-pool buy (= buy WSOL $1800), 1 from_token_address=WSOL (= sell WSOL $2000)
+    assert.equal(wsolReport.sellPressure.buyCount, 2, 'Multi-pool WSOL must classify quote-pool sell & base-pool buy both as WSOL buys');
+    assert.equal(wsolReport.sellPressure.sellCount, 1, 'from_token_address === mint must classify as sell regardless of kind');
+    assert.equal(wsolReport.sellPressure.buyVolUsd, 6000);
+    assert.equal(wsolReport.sellPressure.sellVolUsd, 2000);
+  }
+
+  assert.ok(!html.includes('seg-group') && !html.includes('seg-btn'), 'Undefined seg-group/seg-btn classes must not exist in index.html');
+  console.log('✓ [15/15] 32-byte Base58, error no-store cache, Host-header defense, compounded fees, multi-pool trades & CSS parity verified');
+
+  console.log('\nALL 15 VERIFICATION SUITES PASSED.');
 } finally {
   srv.kill();
 }

@@ -100,6 +100,7 @@ export function resolveOfflineCoinGeckoFixture(apiPath) {
       return {
         data: [
           {
+            id: 'solana_WsolQuotePool111111111111111111111111111111',
             attributes: {
               name: 'PAIR / SOL',
               address: 'WsolQuotePool111111111111111111111111111111',
@@ -114,6 +115,23 @@ export function resolveOfflineCoinGeckoFixture(apiPath) {
               base_token: { data: { id: 'solana_OtherBaseMint11111111111111111111111' } },
               quote_token: { data: { id: `solana_${wsolMint}` } }
             }
+          },
+          {
+            id: 'solana_WsolBasePool2222222222222222222222222222222',
+            attributes: {
+              name: 'SOL / USDC',
+              address: 'WsolBasePool2222222222222222222222222222222',
+              reserve_in_usd: '12000000',
+              volume_usd: { h24: '6100000' },
+              base_token_price_usd: '142.50',
+              quote_token_price_usd: '1.00',
+              price_change_percentage: { h24: '1.4' },
+              pool_created_at: '2024-06-01T00:00:00Z'
+            },
+            relationships: {
+              base_token: { data: { id: `solana_${wsolMint}` } },
+              quote_token: { data: { id: 'solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' } }
+            }
           }
         ]
       };
@@ -122,8 +140,22 @@ export function resolveOfflineCoinGeckoFixture(apiPath) {
     if (apiPath.endsWith('/trades')) {
       return {
         data: [
-          { attributes: { kind: 'sell', volume_in_usd: '4200' } },
-          { attributes: { kind: 'buy', volume_in_usd: '1800' } }
+          {
+            attributes: { kind: 'sell', volume_in_usd: '4200' },
+            relationships: { pool: { data: { id: 'solana_WsolQuotePool111111111111111111111111111111' } } }
+          },
+          {
+            attributes: { kind: 'buy', volume_in_usd: '1800' },
+            relationships: { pool: { data: { id: 'solana_WsolBasePool2222222222222222222222222222222' } } }
+          },
+          {
+            attributes: {
+              kind: 'buy',
+              volume_in_usd: '2000',
+              from_token_address: wsolMint,
+              to_token_address: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+            }
+          }
         ]
       };
     }

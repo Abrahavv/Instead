@@ -40,7 +40,7 @@ function applySecurityHeaders(res) {
   }
 }
 
-async function serveStatic(reqPath, res) {
+async function serveStatic(req, reqPath, res) {
   let decoded;
   try {
     decoded = decodeURIComponent(reqPath === '/' ? '/index.html' : reqPath);
@@ -52,6 +52,20 @@ async function serveStatic(reqPath, res) {
   if (decoded.includes('\0') || /(^|[\\/])\.\.([\\/]|$)/.test(decoded)) {
     res.statusCode = 403;
     res.end('Forbidden');
+    return;
+  }
+  if (decoded === '/actions.json' && req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.end();
+    return;
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.statusCode = 405;
+    res.setHeader('Allow', decoded === '/actions.json' ? 'GET, HEAD, OPTIONS' : 'GET, HEAD');
+    res.end('Method Not Allowed');
     return;
   }
   const fullPath = path.resolve(PUBLIC_DIR, `.${decoded}`);
@@ -70,7 +84,7 @@ async function serveStatic(reqPath, res) {
       res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     }
-    res.end(data);
+    res.end(req.method === 'HEAD' ? undefined : data);
   } catch {
     res.statusCode = 404;
     res.end('Not Found');
@@ -128,14 +142,23 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    await serveStatic(p, res);
+    await serveStatic(req, p, res);
   } catch {
     if (!res.headersSent) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({ error: 'Internal Server Error' }));
+    } else if (!res.writableEnded) {
+      res.end();
     }
   }
+});
+
+server.requestTimeout = 20_000;
+server.headersTimeout = 10_000;
+
+process.on('unhandledRejection', (err) => {
+  console.error('[Instead] Unhandled rejection:', err instanceof Error ? err.message : 'Unknown error');
 });
 
 server.listen(PORT, () => {
